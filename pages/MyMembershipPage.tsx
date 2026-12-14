@@ -1,51 +1,27 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../src/auth/AuthProvider';
 import { Page } from '../App';
-import html2canvas from 'html2canvas';
 import { 
   Award, 
-  ShieldCheck, 
-  Calendar, 
-  Phone, 
-  GraduationCap, 
-  User, 
   CheckCircle2, 
   ArrowRight,
-  Share2,
-  Download,
-  Building
+  Download
 } from 'lucide-react';
+import { MemberIdCard } from '../components/MemberIdCard';
+import {
+  MemberIdCardData,
+  downloadMemberIdCardPng,
+  formatMemberRole,
+} from '../utils/memberIdCardGenerator';
 
 interface MyMembershipPageProps {
   onNavigate: (page: Page) => void;
 }
 
 export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }) => {
-  const { user, profile, membership, loading, isAuthenticated } = useAuth();
-  const cardRef = useRef<HTMLDivElement>(null);
+  const { user, profile, membership, membershipRequest, isAdmin, loading, isAuthenticated } = useAuth();
   const [isDownloading, setIsDownloading] = useState(false);
-
-  const handleDownloadCard = async () => {
-    if (!cardRef.current) return;
-    setIsDownloading(true);
-    try {
-      const canvas = await html2canvas(cardRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: null
-      });
-      const image = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.href = image;
-      link.download = `PHDY_Member_Card_${membership?.membership_number || 'ID'}.png`;
-      link.click();
-    } catch (e) {
-      console.error('Download card error:', e);
-      window.print();
-    } finally {
-      setIsDownloading(false);
-    }
-  };
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   if (loading) {
     return (
@@ -89,11 +65,47 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
   }
 
   const fullName = membership.full_name || profile?.full_name || 'PHDY Member';
-  const joinedDate = new Date(membership.joined_at || membership.approved_at || membership.created_at || Date.now()).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
+  const rawRole =
+    (membership as any)?.role ||
+    (profile as any)?.role ||
+    user?.user_metadata?.role ||
+    'PHDY Member';
+
+  const cardData: MemberIdCardData = {
+    fullName,
+    role: formatMemberRole(rawRole, isAdmin),
+    membershipNumber: membership.membership_number || 'PHDY-MEMBER',
+    status: membership.status || 'Active',
+    photoUrl: membership.photo_url || membershipRequest?.photo_url || null,
+    joinedDate:
+      membership.joined_at ||
+      membershipRequest?.submitted_at ||
+      membership.created_at ||
+      null,
+    approvedDate:
+      membership.approved_at ||
+      membershipRequest?.reviewed_at ||
+      membership.joined_at ||
+      null,
+    dateOfBirth:
+      membership.date_of_birth || membershipRequest?.date_of_birth || null,
+    qualification:
+      membership.qualification || membershipRequest?.qualification || null,
+    phone: membership.phone || membershipRequest?.phone || null,
+  };
+
+  const handleDownloadCard = async () => {
+    setIsDownloading(true);
+    setDownloadError(null);
+    try {
+      await downloadMemberIdCardPng(cardData);
+    } catch (e) {
+      console.error('Download card error:', e);
+      setDownloadError('Could not generate the ID card image. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -120,113 +132,15 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
         </button>
       </div>
 
+      {downloadError && (
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+          {downloadError}
+        </div>
+      )}
+
       {/* Official Digital Membership Card */}
-      <div ref={cardRef} className="bg-gradient-to-br from-slate-900 via-slate-800 to-orange-950 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-slate-700 mb-8">
-        {/* Decorative background watermark */}
-        <div className="absolute -right-16 -bottom-16 opacity-10 pointer-events-none">
-          <Award className="w-80 h-80 text-orange-500" />
-        </div>
-
-        {/* Card Header */}
-        <div className="flex items-center justify-between border-b border-slate-700/60 pb-6 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center p-1 shadow-md">
-              <img 
-                src="https://res.cloudinary.com/dbohmpxko/image/upload/v1729417549/LogoWithoutBG_qzoqus.png" 
-                alt="PHDY" 
-                className="w-10 h-10 object-contain"
-              />
-            </div>
-            <div>
-              <h2 className="text-lg font-black tracking-tight text-white leading-tight">
-                Pedda Harivanam Development Youth
-              </h2>
-              <p className="text-[11px] font-bold text-orange-400 uppercase tracking-widest">
-                Official Digital Member Card
-              </p>
-            </div>
-          </div>
-
-          <div className="text-right">
-            <span className="inline-block px-3 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-widest rounded-full">
-              Active
-            </span>
-          </div>
-        </div>
-
-        {/* Card Content */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-          
-          {/* Member Photo */}
-          <div className="relative w-32 h-32 rounded-2xl overflow-hidden bg-slate-800 border-2 border-orange-500/40 shadow-xl flex-shrink-0 flex items-center justify-center">
-            {membership.photo_url ? (
-              <img 
-                src={membership.photo_url} 
-                alt={fullName} 
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <User className="w-16 h-16 text-slate-500" />
-            )}
-          </div>
-
-          {/* Member Attributes */}
-          <div className="flex-grow space-y-4 text-center sm:text-left">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                Member Full Name
-              </span>
-              <h3 className="text-xl font-black text-white tracking-tight">
-                {fullName}
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-800">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-orange-400 block">
-                  Membership No.
-                </span>
-                <span className="text-sm font-black font-mono tracking-wider text-white">
-                  {membership.membership_number}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                  Joined Date
-                </span>
-                <span className="text-xs font-bold text-slate-200">
-                  {joinedDate}
-                </span>
-              </div>
-              {membership.qualification && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                    Qualification
-                  </span>
-                  <span className="text-xs font-bold text-slate-200">
-                    {membership.qualification}
-                  </span>
-                </div>
-              )}
-              {membership.phone && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                    Phone
-                  </span>
-                  <span className="text-xs font-bold text-slate-200">
-                    {membership.phone}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Card Footer */}
-        <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-          <span>Pedda Harivanam Village, Adoni Mandal, Kurnool Dist.</span>
-          <span className="font-mono text-orange-400/80">phdy.org</span>
-        </div>
+      <div className="mb-8">
+        <MemberIdCard data={cardData} />
       </div>
 
       {/* Quick Navigation Cards */}

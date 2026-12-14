@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import html2canvas from 'html2canvas';
 import { 
   RefreshCw, 
   ShieldCheck, 
@@ -24,12 +23,17 @@ import {
   KeyRound,
   Copy,
   Award,
-  Download,
-  User
+  Download
 } from 'lucide-react';
 import { LoggedInUser } from '../App';
 import { WORKS_DATA } from '../constants';
 import CameraModal from '../components/CameraModal';
+import { MemberIdCard } from '../components/MemberIdCard';
+import {
+  MemberIdCardData,
+  downloadMemberIdCardPng,
+  formatMemberRole,
+} from '../utils/memberIdCardGenerator';
 import { getCurrentFinancialYear, getFinancialYearsList } from '../types';
 import aboutConfigData from '../public/AboutConfig.json';
 import { 
@@ -164,24 +168,84 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     }
   };
   const [selectedMemberForCard, setSelectedMemberForCard] = useState<any | null>(null);
-  const adminCardRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingAdminCard, setIsDownloadingAdminCard] = useState(false);
+  const [adminCardDownloadError, setAdminCardDownloadError] = useState<string | null>(null);
+
+  const getAdminCardData = (member: any): MemberIdCardData => {
+    const memberEmail = String(member.Email || member.email || '').trim().toLowerCase();
+    const memberName = String(member.Name || member.name || '').trim().toLowerCase();
+
+    const matchedUser = spreadsheetUsers.find((u: any) => {
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      const uName = String(u.name || '').trim().toLowerCase();
+      return (memberEmail && uEmail === memberEmail) || (memberName && uName === memberName);
+    });
+
+    const matchedReq = spreadsheetJoinRequests.find((r: any) => {
+      const rEmail = String(r.email || r.Email || '').trim().toLowerCase();
+      const rName = String(r.fullName || r.FullName || r.name || r.Name || '').trim().toLowerCase();
+      return (memberEmail && rEmail === memberEmail) || (memberName && rName === memberName);
+    });
+
+    const rawRole =
+      matchedUser?.role ||
+      member.Role ||
+      member.role ||
+      (member.Source === 'Founding Member' ? 'Founding Member' : 'PHDY Member');
+
+    const joinedDate =
+      member.JoinedDate ||
+      member.joined_at ||
+      matchedReq?.submitted_at ||
+      matchedReq?.date ||
+      matchedReq?.created_at ||
+      matchedUser?.addedDate ||
+      null;
+
+    const approvedDate =
+      member.ApprovedDate ||
+      member.approved_at ||
+      matchedReq?.reviewed_at ||
+      joinedDate ||
+      null;
+
+    const dateOfBirth =
+      member.DOB ||
+      member.date_of_birth ||
+      matchedReq?.date_of_birth ||
+      matchedReq?.dob ||
+      matchedReq?.DOB ||
+      null;
+
+    const qualificationValue = member.Qualification || matchedReq?.qualification || matchedReq?.Qualification || '';
+    const cleanQualification =
+      qualificationValue && qualificationValue !== 'Nill' ? qualificationValue : null;
+
+    return {
+      fullName: member.Name || member.name || 'PHDY Member',
+      role: formatMemberRole(rawRole),
+      membershipNumber: member["Id.No"] || member.membership_number || 'PHDY-MEMBER',
+      status: member.Status === 'Approved' ? 'Active' : (member.Status || 'Active'),
+      photoUrl: member.ImageURL || member.photo_url || matchedReq?.photo_url || null,
+      joinedDate,
+      approvedDate,
+      dateOfBirth,
+      qualification: cleanQualification,
+      phone: member.Phone || member.phone || matchedReq?.phone || matchedReq?.Phone || null,
+    };
+  };
 
   const handleDownloadAdminCard = async () => {
-    if (!adminCardRef.current || !selectedMemberForCard) return;
+    if (!selectedMemberForCard) return;
+    setIsDownloadingAdminCard(true);
+    setAdminCardDownloadError(null);
     try {
-      const canvas = await html2canvas(adminCardRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: null
-      });
-      const image = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.href = image;
-      link.download = `PHDY_Member_Card_${selectedMemberForCard.Name || 'Member'}.png`;
-      link.click();
+      await downloadMemberIdCardPng(getAdminCardData(selectedMemberForCard));
     } catch (e) {
       console.error('Admin download card error:', e);
-      window.print();
+      setAdminCardDownloadError('Could not generate the ID card image. Please try again.');
+    } finally {
+      setIsDownloadingAdminCard(false);
     }
   };
   
@@ -266,13 +330,18 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           memberMap.set(key, {
             "Id.No": m["Id.No"] || m["id"] || 'FOUNDING',
             Name: m.Name || m.name,
+            Role: m.Role || m.role || 'Founding Member',
             Age: m.Age || m.age || '',
+            DOB: m.DOB || m.dob || m.date_of_birth || '',
+            JoinedDate: m.JoinedDate || m.joined_at || '2020-01-01',
+            ApprovedDate: m.ApprovedDate || m.approved_at || '2020-01-01',
             Qualification: m.Qualification || m.qualification || 'Nill',
             Motivation: m.Motivation || m.motivation || 'Committed to village youth and community development.',
             ImageURL: m.ImageURL || m.image || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
             Status: 'Approved',
             Source: 'Founding Member',
-            Address: 'Pedda Harivanam'
+            Address: 'Pedda Harivanam',
+            Phone: m.Phone || m.phone || ''
           });
         }
       });
@@ -286,8 +355,11 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           memberMap.set(key, {
             "Id.No": r["Id.No"] || r.IdNo || 'MEMBER',
             Name: name,
+            Role: r.role || r.Role || 'PHDY Member',
             Age: r.Age || r.age || '',
-            DOB: r.DOB || r.dob || '',
+            DOB: r.DOB || r.dob || r.date_of_birth || '',
+            JoinedDate: r.submitted_at || r.date || r.Date || r.created_at || '',
+            ApprovedDate: r.reviewed_at || r.approved_at || r.date || r.Date || '',
             Qualification: r.Qualification || r.qualification || r.Education || r.education || 'Graduate',
             Motivation: r.Reason || r.reason || r.Motivation || r.motivation || 'Dedicated to rural empowerment and youth service.',
             ImageURL: r.PhotoUrl || r.photoUrl || r.Photo || r.photo || r.ImageURL || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
@@ -309,14 +381,19 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           memberMap.set(key, {
             "Id.No": 'USER',
             Name: name || email.split('@')[0],
+            Role: u.role || 'PHDY Member',
             Age: '',
+            DOB: u.dob || u.date_of_birth || '',
+            JoinedDate: u.addedDate || u.created_at || '',
+            ApprovedDate: u.addedDate || u.created_at || '',
             Qualification: 'Active Member',
             Motivation: 'Contributing to youth leadership and village welfare programs.',
             ImageURL: 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
             Status: 'Approved',
             Source: 'Active User',
             Address: 'Pedda Harivanam',
-            Email: email
+            Email: email,
+            Phone: u.phone || ''
           });
         }
       });
@@ -325,16 +402,22 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       membersFromSupabase.forEach((sm: any) => {
         const key = String(sm.name || '').trim().toLowerCase();
         if (key) {
+          const existing = memberMap.get(key) || {};
           memberMap.set(key, {
-            "Id.No": sm.id || 'MEM',
+            ...existing,
+            "Id.No": sm.membership_number || sm.id || existing["Id.No"] || 'MEM',
             Name: sm.name,
-            Role: sm.role || 'Active Member',
-            Qualification: sm.qualification || 'Nill',
-            ImageURL: sm.photo_url || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
+            Role: sm.role || existing.Role || 'PHDY Member',
+            DOB: sm.date_of_birth || existing.DOB || '',
+            JoinedDate: sm.joined_at || existing.JoinedDate || '',
+            ApprovedDate: sm.approved_at || sm.joined_at || existing.ApprovedDate || '',
+            Qualification: sm.qualification || existing.Qualification || 'Nill',
+            ImageURL: sm.photo_url || existing.ImageURL || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
             Status: 'Approved',
             Source: 'Supabase Directory',
-            Address: 'Pedda Harivanam',
-            Phone: sm.mobile || ''
+            Address: existing.Address || 'Pedda Harivanam',
+            Email: sm.email || existing.Email || '',
+            Phone: sm.mobile || existing.Phone || ''
           });
         }
       });
@@ -3009,105 +3092,47 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       {/* Admin Member ID Card Modal */}
       {selectedMemberForCard && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl relative">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-black text-gray-950">Official Member ID Card</h3>
               <button 
-                onClick={() => setSelectedMemberForCard(null)}
+                onClick={() => {
+                  setSelectedMemberForCard(null);
+                  setAdminCardDownloadError(null);
+                }}
                 className="p-2 text-gray-400 hover:text-gray-600 rounded-xl"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div ref={adminCardRef} className="bg-gradient-to-br from-slate-900 via-slate-800 to-orange-950 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-slate-700 mb-6">
-              <div className="absolute -right-16 -bottom-16 opacity-10 pointer-events-none">
-                <Award className="w-80 h-80 text-orange-500" />
+            {adminCardDownloadError && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+                {adminCardDownloadError}
               </div>
-              <div className="flex items-center justify-between border-b border-slate-700/60 pb-6 mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center p-1 shadow-md">
-                    <img 
-                      src="https://res.cloudinary.com/dbohmpxko/image/upload/v1729417549/LogoWithoutBG_qzoqus.png" 
-                      alt="PHDY" 
-                      className="w-10 h-10 object-contain"
-                    />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black tracking-tight text-white leading-tight">
-                      Pedda Harivanam Development Youth
-                    </h2>
-                    <p className="text-[11px] font-bold text-orange-400 uppercase tracking-widest">
-                      Official Digital Member Card
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="inline-block px-3 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-widest rounded-full">
-                    Active
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                <div className="relative w-32 h-32 rounded-2xl overflow-hidden bg-slate-800 border-2 border-orange-500/40 shadow-xl flex-shrink-0 flex items-center justify-center">
-                  {selectedMemberForCard.ImageURL ? (
-                    <img 
-                      src={selectedMemberForCard.ImageURL} 
-                      alt={selectedMemberForCard.Name} 
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-16 h-16 text-slate-500" />
-                  )}
-                </div>
-                <div className="flex-grow space-y-4 text-center sm:text-left">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                      Member Full Name
-                    </span>
-                    <h3 className="text-xl font-black text-white tracking-tight">
-                      {selectedMemberForCard.Name}
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-800">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-orange-400 block">
-                        Membership No.
-                      </span>
-                      <span className="text-sm font-black font-mono tracking-wider text-white">
-                        {selectedMemberForCard["Id.No"] || 'PHDY-MEMBER'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                        Qualification
-                      </span>
-                      <span className="text-xs font-bold text-slate-200">
-                        {selectedMemberForCard.Qualification || 'Youth Leader'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-                <span>Pedda Harivanam Village, Adoni Mandal, Kurnool Dist.</span>
-                <span className="font-mono text-orange-400/80">phdy.org</span>
-              </div>
+            )}
+
+            <div className="mb-6">
+              <MemberIdCard data={getAdminCardData(selectedMemberForCard)} />
             </div>
 
             <div className="flex justify-end gap-3">
               <button 
-                onClick={() => setSelectedMemberForCard(null)}
+                onClick={() => {
+                  setSelectedMemberForCard(null);
+                  setAdminCardDownloadError(null);
+                }}
                 className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
               >
                 Close
               </button>
               <button 
                 onClick={handleDownloadAdminCard}
-                className="px-6 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200"
+                disabled={isDownloadingAdminCard}
+                className="px-6 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200 disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>Download PNG</span>
+                <span>{isDownloadingAdminCard ? 'Generating PNG...' : 'Download PNG'}</span>
               </button>
             </div>
           </div>

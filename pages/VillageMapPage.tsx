@@ -35,16 +35,16 @@ const DEFAULT_POINTS_GEOJSON: any = {
 const createBuildingIcon = (name: string = '') => {
   return L.divIcon({
     html: `
-      <div style="transform: translate3d(0,0,0); display: flex; flex-direction: column; align-items: center; justify-content: center; filter: drop-shadow(0 6px 12px rgba(234, 88, 12, 0.45));">
-        <div style="background: linear-gradient(135deg, #f97316 0%, #c2410c 100%); width: 36px; height: 36px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; border: 2.5px solid #ffffff; cursor: pointer;">
-          <div style="width: 12px; height: 12px; background-color: #ffffff; border-radius: 50%; transform: rotate(45deg);"></div>
-        </div>
-        <div style="width: 6px; height: 4px; background-color: rgba(0,0,0,0.35); border-radius: 50%; margin-top: 2px;"></div>
+      <div style="transform: translate3d(0,0,0); display: flex; flex-direction: column; align-items: center; justify-content: center; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.35));">
+        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="44" viewBox="0 0 24 24" fill="#ea580c" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer;">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3" fill="#ffffff"></circle>
+        </svg>
       </div>
     `,
-    className: 'distinct-map-pin-wrapper',
-    iconSize: [40, 46],
-    iconAnchor: [20, 44],
+    className: 'google-maps-pin-wrapper',
+    iconSize: [36, 44],
+    iconAnchor: [18, 42],
     popupAnchor: [0, -38]
   });
 };
@@ -580,15 +580,29 @@ const VillageMapPage: React.FC = () => {
                       dashArray: '6, 6'
                     })}
                     onEachFeature={(feature, layer) => {
-                      const village = feature.properties?.village || feature.properties?.['gram_panchayat_name\n']?.trim() || 'Pedda Harivanam';
-                      layer.bindTooltip(`
-                        <div style="font-weight: 700; color: #c2410c;">
-                          📌 ${village} (Official Boundary Limit)
-                        </div>
-                      `, {
+                      const props = feature.properties || {};
+                      const title = props.Name || props.name || props.village || props.title || props.zone || 'Village Polygon Area';
+                      const desc = props.description || props.details || props.category || props.type || '';
+                      
+                      let tooltipHtml = `<div style="font-weight: 800; color: #c2410c; font-size: 12px; padding: 3px 6px;">📌 ${title}</div>`;
+                      if (desc) {
+                        tooltipHtml += `<div style="font-weight: 600; color: #475569; font-size: 11px; padding: 0 6px 3px 6px;">${desc}</div>`;
+                      }
+
+                      layer.bindTooltip(tooltipHtml, {
                         sticky: true,
                         className: 'custom-map-tooltip'
                       });
+
+                      let popupHtml = `<div style="min-width: 200px; padding: 6px;">`;
+                      popupHtml += `<h4 style="margin: 0 0 6px 0; font-weight: 800; color: #0f172a; font-size: 14px;">${title}</h4>`;
+                      for (const [key, val] of Object.entries(props)) {
+                        if (val !== null && val !== undefined && String(val).trim() !== '') {
+                          popupHtml += `<p style="margin: 2px 0; font-size: 11px; color: #475569;"><b>${key}:</b> ${val}</p>`;
+                        }
+                      }
+                      popupHtml += `</div>`;
+                      layer.bindPopup(popupHtml);
                     }}
                   />
                 </LayersControl.Overlay>

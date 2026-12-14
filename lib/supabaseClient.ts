@@ -570,9 +570,14 @@ export const membershipService = {
       if (!error && data) {
         return data.map(m => ({
           id: m.id,
+          membership_number: m.membership_number || m.id || '',
           name: m.full_name || 'Member',
-          role: 'Active Member',
-          qualification: m.qualification || m.date_of_birth || '',
+          role: m.role || 'PHDY Member',
+          qualification: m.qualification || '',
+          date_of_birth: m.date_of_birth || '',
+          joined_at: m.joined_at || m.created_at || '',
+          approved_at: m.approved_at || m.joined_at || m.created_at || '',
+          email: m.email || '',
           mobile: m.phone || '',
           photo_url: m.photo_url || '',
           is_active: true
