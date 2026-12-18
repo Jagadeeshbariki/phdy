@@ -1,48 +1,119 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import {
+  supabase,
+  isSupabaseConfigured,
+  fetchCanonicalActiveMembers,
+  invalidateActiveMembersCache,
+} from '../lib/supabaseClient';
 import { MembershipRequest, OfficialMember } from './authService';
 
+const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
+const CLOUDINARY_UPLOAD_PRESET = 'phdy_preset';
+
+const compressImageToJpeg = (file: File | Blob, maxDimension = 600, quality = 0.82): Promise<File> => {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file instanceof File ? file : new File([file], 'photo.jpg', { type: 'image/jpeg' }));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (blob) {
+              resolve(new File([blob], `photo_${Date.now()}.jpg`, { type: 'image/jpeg' }));
+            } else {
+              resolve(file instanceof File ? file : new File([file], 'photo.jpg', { type: 'image/jpeg' }));
+            }
+          },
+          'image/jpeg',
+          quality
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file instanceof File ? file : new File([file], 'photo.jpg', { type: 'image/jpeg' }));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file instanceof File ? file : new File([file], 'photo.jpg', { type: 'image/jpeg' }));
+    };
+    img.src = objectUrl;
+  });
+};
+
 export const membershipService = {
-  // 1. Upload Membership Photo to Supabase Storage bucket 'member-photos'
-  async uploadMembershipPhoto(userId: string, file: File): Promise<string> {
+  // 1. Compress and upload Membership/Profile Photo (Supabase Storage -> Cloudinary -> compact Data URL)
+  async uploadMembershipPhoto(userId: string, file: File | Blob): Promise<string> {
     if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.');
 
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-    if (!validTypes.includes(file.type.toLowerCase())) {
-      throw new Error('Please upload a valid image file (JPG, PNG, or WebP).');
-    }
-
-    // Validate size (5MB max)
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error('Image size must be less than 5MB.');
-    }
-
-    const fileExt = file.name.split('.').pop() || 'jpg';
-    const filePath = `${userId}/profile_${Date.now()}.${fileExt}`;
-
-    // Try uploading to 'member-photos' bucket with graceful try/catch fallback
-    const bucketName = 'member-photos';
-    try {
-      const { error: uploadError } = await supabase.storage
-        .from(bucketName)
-        .upload(filePath, file, {
-          upsert: true,
-          cacheControl: '3600',
-        });
-
-      if (!uploadError) {
-        const { data: { publicUrl } } = supabase.storage
-          .from(bucketName)
-          .getPublicUrl(filePath);
-        return publicUrl;
+    if (file instanceof File) {
+      const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+      if (file.type && !validTypes.includes(file.type.toLowerCase())) {
+        throw new Error('Please upload a valid image file (JPG, PNG, or WebP).');
       }
-
-      console.warn('[Supabase Storage Notice]: Storage upload returned error, using Base64 data fallback:', uploadError.message);
-    } catch (storageException: any) {
-      console.warn('[Supabase Storage Notice]: Storage upload threw exception (Bucket not found or RLS policy), using Base64 data fallback:', storageException?.message || storageException);
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error('Image size must be less than 10MB.');
+      }
     }
 
-    // Fallback to Base64 Data URL if storage upload failed or threw
+    const optimizedFile = await compressImageToJpeg(file, 600, 0.82);
+    const filePath = `${userId}/profile_${Date.now()}.jpg`;
+
+    // 1. Try uploading compressed image to Supabase Storage ('membership-photos' first, then 'member-photos')
+    for (const bucketName of ['membership-photos', 'member-photos']) {
+      try {
+        const { error: uploadError } = await supabase.storage
+          .from(bucketName)
+          .upload(filePath, optimizedFile, {
+            upsert: true,
+            cacheControl: '3600',
+            contentType: 'image/jpeg',
+          });
+
+        if (!uploadError) {
+          const { data: { publicUrl } } = supabase.storage
+            .from(bucketName)
+            .getPublicUrl(filePath);
+          if (publicUrl) return publicUrl;
+        }
+      } catch {}
+    }
+
+    // 2. Fallback to Cloudinary fast CDN upload (avoiding multi-KB base64 DB payloads)
+    try {
+      const formData = new FormData();
+      formData.append('file', optimizedFile);
+      formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.ok) {
+        const cloudJson = await res.json();
+        if (cloudJson?.secure_url) return cloudJson.secure_url;
+      }
+    } catch {}
+
+    // 3. Last resort: compact (~40KB) compressed Base64 Data URL
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -53,7 +124,7 @@ export const membershipService = {
         }
       };
       reader.onerror = () => reject(new Error('Failed to read image file.'));
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(optimizedFile);
     });
   },
 
@@ -70,6 +141,59 @@ export const membershipService = {
   }) {
     if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.');
 
+    // Resolve applicant email and name
+    let resolvedEmail = (params.email || '').trim();
+    if (!resolvedEmail) {
+      try {
+        const { data: authUserData } = await supabase.auth.getUser();
+        resolvedEmail = (authUserData?.user?.email || '').trim();
+      } catch {}
+    }
+
+    const cleanProvidedName = (params.fullName || '').trim();
+    const isGenericProvided =
+      !cleanProvidedName ||
+      ['phdy member', 'member', 'applicant', 'registered user'].includes(cleanProvidedName.toLowerCase());
+    const resolvedName = !isGenericProvided
+      ? cleanProvidedName
+      : resolvedEmail
+      ? resolvedEmail.split('@')[0]
+      : 'PHDY Member';
+
+    // 1. Prefer atomic SECURITY DEFINER RPC (auto-creates missing profiles row & avoids FK/RLS failures)
+    try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('submit_my_membership_request', {
+        p_full_name: resolvedName,
+        p_email: resolvedEmail || null,
+        p_photo_url: params.photoUrl || null,
+        p_date_of_birth: params.dateOfBirth || null,
+        p_phone: params.phone.trim(),
+        p_qualification: params.qualification.trim(),
+        p_reason_to_join: params.reasonToJoin.trim(),
+      });
+
+      if (!rpcError && rpcData) {
+        return rpcData;
+      }
+
+      if (rpcError) {
+        const rpcMsg = String(rpcError.message || '');
+        const isMissingRpc =
+          rpcError.code === 'PGRST202' ||
+          rpcError.code === '42883' ||
+          rpcMsg.toLowerCase().includes('could not find the function') ||
+          rpcMsg.toLowerCase().includes('does not exist');
+        if (!isMissingRpc) {
+          throw new Error(`Could not submit application: ${rpcMsg}`);
+        }
+      }
+    } catch (rpcThrown: any) {
+      if (rpcThrown?.message?.startsWith('Could not submit application:')) {
+        throw rpcThrown;
+      }
+    }
+
+    // 2. Fallback path when submit_my_membership_request RPC is not yet installed
     // Check if already an active member in `members`
     const { data: existingMember } = await supabase
       .from('members')
@@ -92,49 +216,80 @@ export const membershipService = {
       throw new Error('You already have a membership application under review.');
     }
 
-    // Ensure profile exists in `profiles` with the applicant's real full name
+    // Ensure parent profile row exists in `public.profiles` before inserting into `membership_requests`
     if (params.userId) {
-      try {
-        const cleanProvidedName = (params.fullName || '').trim();
-        const isGenericProvided = !cleanProvidedName || ['phdy member', 'member', 'applicant', 'registered user'].includes(cleanProvidedName.toLowerCase());
-        const resolvedName = !isGenericProvided
-          ? cleanProvidedName
-          : (params.email ? params.email.split('@')[0] : 'PHDY Member');
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .eq('id', params.userId)
+        .maybeSingle();
 
-        const { data: prof } = await supabase.from('profiles').select('id, full_name').eq('id', params.userId).maybeSingle();
-        if (!prof?.id) {
-          await supabase.from('profiles').upsert({
-            id: params.userId,
-            email: params.email || null,
-            full_name: resolvedName,
-          }, { onConflict: 'id' });
-        } else if (!isGenericProvided && (!prof.full_name || ['phdy member', 'member', 'applicant', 'registered user'].includes(prof.full_name.trim().toLowerCase()))) {
-          await supabase.from('profiles').update({ full_name: resolvedName }).eq('id', params.userId);
+      if (!prof?.id) {
+        const { error: profInsertErr } = await supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: params.userId,
+              email: resolvedEmail || `${params.userId}@phdy.local`,
+              full_name: resolvedName,
+              status: 'active',
+              is_admin: false,
+            },
+            { onConflict: 'id' }
+          );
+
+        if (profInsertErr) {
+          throw new Error(
+            'Your user profile record is missing in the database and could not be created automatically due to database permissions. Please run the updated scripts/phdy_schema.sql in your Supabase SQL Editor and try again.'
+          );
         }
-      } catch (e) {}
+      } else if (
+        !isGenericProvided &&
+        (!prof.full_name ||
+          ['phdy member', 'member', 'applicant', 'registered user'].includes(prof.full_name.trim().toLowerCase()))
+      ) {
+        await supabase.from('profiles').update({ full_name: resolvedName }).eq('id', params.userId);
+      }
     }
 
     // Insert or update request in `membership_requests`
-    const { data, error } = await supabase
+    const basePayload = {
+      user_id: params.userId,
+      photo_url: params.photoUrl || null,
+      date_of_birth: params.dateOfBirth || null,
+      phone: params.phone.trim(),
+      qualification: params.qualification.trim(),
+      reason_to_join: params.reasonToJoin.trim(),
+      status: 'pending',
+      submitted_at: new Date().toISOString(),
+      reviewed_at: null,
+      reviewed_by: null,
+      admin_remarks: null,
+    };
+
+    let { data, error } = await supabase
       .from('membership_requests')
-      .upsert({
-        user_id: params.userId,
-        email: params.email || null,
-        photo_url: params.photoUrl || null,
-        date_of_birth: params.dateOfBirth || null,
-        phone: params.phone.trim(),
-        qualification: params.qualification.trim(),
-        reason_to_join: params.reasonToJoin.trim(),
-        status: 'pending',
-        submitted_at: new Date().toISOString(),
-        reviewed_at: null,
-        reviewed_by: null,
-        admin_remarks: null,
-      }, { onConflict: 'user_id' })
+      .upsert({ ...basePayload, email: resolvedEmail || null }, { onConflict: 'user_id' })
       .select()
       .single();
 
+    // Retry without `email` if the table hasn't added the optional `email` column yet
+    if (error && (error.code === '42703' || String(error.message || '').toLowerCase().includes('email'))) {
+      const retry = await supabase
+        .from('membership_requests')
+        .upsert(basePayload, { onConflict: 'user_id' })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
+      if (String(error.message || '').includes('membership_requests_user_id_fkey')) {
+        throw new Error(
+          'Your account is missing a profile record in `public.profiles`. Please run the updated scripts/phdy_schema.sql in your Supabase SQL Editor to sync existing accounts and retry.'
+        );
+      }
       throw new Error(`Could not submit application: ${error.message}`);
     }
 
@@ -200,6 +355,7 @@ export const membershipService = {
         request_id: requestId,
       });
       if (!rpcErr && rpcData?.success) {
+        invalidateActiveMembersCache();
         return {
           success: true,
           membership_number: rpcData.membership_number,
@@ -301,6 +457,7 @@ export const membershipService = {
       membership_number: membershipNumber,
     };
 
+    invalidateActiveMembersCache();
     return {
       success: true,
       membership_number: membershipNumber,
@@ -347,120 +504,9 @@ export const membershipService = {
     return { success: true };
   },
 
-  // 6. Public / Members Directory: Fetch ONLY Registered & Approved Active Members from `members`
-  async getActiveMembers(): Promise<OfficialMember[]> {
-    if (!isSupabaseConfigured()) return [];
-
-    const isPlaceholderName = (val?: string | null): boolean => {
-      const s = String(val || '').trim().toLowerCase();
-      return !s || s === 'phdy member' || s === 'member' || s === 'applicant' || s === 'registered user';
-    };
-
-    try {
-      // Fetch active members along with their profile details
-      let membersRows: any[] = [];
-      const { data: joinedData, error: joinedErr } = await supabase
-        .from('members')
-        .select('*, profiles:user_id(id, full_name, email, status, is_admin)')
-        .eq('status', 'active')
-        .order('membership_number', { ascending: true });
-
-      if (!joinedErr && Array.isArray(joinedData)) {
-        membersRows = joinedData;
-      } else {
-        const { data: plainData, error: plainErr } = await supabase
-          .from('members')
-          .select('*')
-          .eq('status', 'active')
-          .order('membership_number', { ascending: true });
-
-        if (plainErr) {
-          console.warn('[Supabase] Error fetching active members:', plainErr.message);
-          return [];
-        }
-        membersRows = plainData || [];
-      }
-
-      // Fetch profiles separately if join didn't hydrate them
-      const profilesMap = new Map<string, any>();
-      try {
-        const userIds = Array.from(new Set(membersRows.map((m) => m.user_id).filter(Boolean)));
-        if (userIds.length > 0) {
-          const { data: profs } = await supabase
-            .from('profiles')
-            .select('id, full_name, email, status, is_admin')
-            .in('id', userIds);
-          if (Array.isArray(profs)) {
-            profs.forEach((p: any) => profilesMap.set(p.id, p));
-          }
-        }
-      } catch {}
-
-      // Fetch membership_requests (succeeds for all rows if admin, or own row for normal user due to RLS)
-      const requestsMap = new Map<string, any>();
-      let allRequestsReadable = false;
-      try {
-        const { data: reqRows, error: reqErr } = await supabase
-          .from('membership_requests')
-          .select('*');
-        if (!reqErr && Array.isArray(reqRows)) {
-          reqRows.forEach((r: any) => {
-            if (r.user_id) requestsMap.set(r.user_id, r);
-          });
-          // If caller is admin or multiple requests returned, we can enforce request-table match strictly
-          const { data: sessionData } = await supabase.auth.getSession();
-          const uid = sessionData?.session?.user?.id;
-          if (reqRows.some((r: any) => r.user_id && r.user_id !== uid)) {
-            allRequestsReadable = true;
-          }
-        }
-      } catch {}
-
-      // Strict filter: ONLY applicants who registered through the registration form
-      const filtered = membersRows.filter((m) => {
-        if (!m.user_id || m.user_id === '00000000-0000-0000-0000-000000000001') return false;
-        const memNo = String(m.membership_number || '').trim().toUpperCase();
-        if (!memNo || memNo === 'FOUNDING' || memNo === 'USER' || memNo === 'MEM') return false;
-        if (!memNo.startsWith('PHDY-')) return false;
-
-        // If admin can see all membership_requests rows, verify this member actually applied via the form
-        if (allRequestsReadable && !requestsMap.has(m.user_id)) {
-          return false;
-        }
-        return true;
-      });
-
-      return filtered.map((m) => {
-        const prof = m.profiles || profilesMap.get(m.user_id) || null;
-        const req = requestsMap.get(m.user_id) || null;
-        const email = prof?.email || req?.email || m.email || null;
-        const resolvedName = !isPlaceholderName(prof?.full_name)
-          ? String(prof.full_name).trim()
-          : !isPlaceholderName(m.full_name)
-          ? String(m.full_name).trim()
-          : email
-          ? String(email).split('@')[0]
-          : 'PHDY Member';
-
-        return {
-          ...m,
-          full_name: resolvedName,
-          email,
-          role: prof?.is_admin ? 'Administrator' : (m.role || 'PHDY Member'),
-          photo_url: m.photo_url || req?.photo_url || null,
-          date_of_birth: m.date_of_birth || req?.date_of_birth || null,
-          phone: m.phone || req?.phone || null,
-          qualification: m.qualification || req?.qualification || null,
-          reason_to_join: m.reason_to_join || req?.reason_to_join || null,
-          joined_at: m.joined_at || req?.submitted_at || m.approved_at || m.created_at || new Date().toISOString(),
-          approved_at: m.approved_at || req?.reviewed_at || m.joined_at || m.created_at || new Date().toISOString(),
-          profiles: prof || undefined,
-        } as OfficialMember;
-      });
-    } catch (err: any) {
-      console.warn('[Supabase] Exception in getActiveMembers:', err.message);
-      return [];
-    }
+  // 6. Public / Members Directory: Fetch ONLY Registered & Approved Active Members (cached & deduplicated)
+  async getActiveMembers(forceRefresh = false): Promise<OfficialMember[]> {
+    return (await fetchCanonicalActiveMembers(forceRefresh)) as OfficialMember[];
   },
 
   // 7. Get Member Profile by User ID

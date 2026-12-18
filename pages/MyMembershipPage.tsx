@@ -5,7 +5,8 @@ import {
   Award, 
   CheckCircle2, 
   ArrowRight,
-  Download
+  Download,
+  UserCog
 } from 'lucide-react';
 import { MemberIdCard } from '../components/MemberIdCard';
 import {
@@ -76,7 +77,12 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
     role: formatMemberRole(rawRole, isAdmin),
     membershipNumber: membership.membership_number || 'PHDY-MEMBER',
     status: membership.status || 'Active',
-    photoUrl: membership.photo_url || membershipRequest?.photo_url || null,
+    photoUrl:
+      membership.photo_url ||
+      profile?.photo_url ||
+      membershipRequest?.photo_url ||
+      user?.user_metadata?.photo_url ||
+      null,
     joinedDate:
       membership.joined_at ||
       membershipRequest?.submitted_at ||
@@ -88,10 +94,20 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
       membership.joined_at ||
       null,
     dateOfBirth:
-      membership.date_of_birth || membershipRequest?.date_of_birth || null,
+      membership.date_of_birth ||
+      profile?.date_of_birth ||
+      membershipRequest?.date_of_birth ||
+      null,
     qualification:
-      membership.qualification || membershipRequest?.qualification || null,
-    phone: membership.phone || membershipRequest?.phone || null,
+      membership.qualification ||
+      profile?.qualification ||
+      membershipRequest?.qualification ||
+      null,
+    phone:
+      membership.phone ||
+      profile?.phone ||
+      membershipRequest?.phone ||
+      null,
   };
 
   const handleDownloadCard = async () => {
@@ -122,14 +138,24 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
           </h1>
         </div>
         
-        <button
-          onClick={handleDownloadCard}
-          disabled={isDownloading}
-          className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200 transition-all disabled:opacity-50"
-        >
-          <Download className="w-4 h-4" />
-          <span>{isDownloading ? 'Generating PNG...' : 'Download ID Card (PNG)'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => onNavigate('profile')}
+            className="px-4 py-2.5 bg-white hover:bg-orange-50 text-gray-800 border border-gray-200 hover:border-orange-200 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
+          >
+            <UserCog className="w-4 h-4 text-orange-600" />
+            <span>Edit Account &amp; Photo</span>
+          </button>
+
+          <button
+            onClick={handleDownloadCard}
+            disabled={isDownloading}
+            className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200 transition-all disabled:opacity-50"
+          >
+            <Download className="w-4 h-4" />
+            <span>{isDownloading ? 'Generating PNG...' : 'Download ID Card (PNG)'}</span>
+          </button>
+        </div>
       </div>
 
       {downloadError && (

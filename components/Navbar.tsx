@@ -33,6 +33,12 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
   };
 
   const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
+  const avatarUrl =
+    membership?.photo_url ||
+    profile?.photo_url ||
+    membershipRequest?.photo_url ||
+    user?.user_metadata?.photo_url ||
+    null;
 
   // Construct dynamic navigation items:
   // 1. Not Logged In: Home, Village Map, Members, Accounting, Contact Us
@@ -134,29 +140,42 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
             <PWAInstallButton />
           </div>
 
-          {/* User Profile / Auth Button */}
+          {/* User Account / Auth Button */}
           {user ? (
             <div className="flex items-center space-x-1.5 ml-2">
               <button
                 onClick={() => onNavClick('profile')}
-                className={`px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1.5 transition-all border ${
+                className={`px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-2 transition-all border ${
                   currentPage === 'profile' 
-                    ? 'bg-orange-50 border-orange-200 text-orange-800' 
-                    : 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-700'
+                    ? 'bg-orange-600 border-orange-600 text-white shadow-sm' 
+                    : 'bg-orange-50/70 hover:bg-orange-100 border-orange-200 text-orange-950'
                 }`}
-                title="View Profile"
+                title="Open User Account & Edit Profile"
               >
-                <div className="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-black flex items-center justify-center">
-                  {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName || 'Account'}
+                    className="w-5 h-5 rounded-full object-cover border border-white/80 flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-orange-500 text-white text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                    {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                )}
+                <div className="flex flex-col items-start leading-none text-left">
+                  <span className={`text-[9px] uppercase tracking-wider font-black ${currentPage === 'profile' ? 'text-orange-100' : 'text-orange-600'}`}>
+                    My Account
+                  </span>
+                  <span className="max-w-[90px] truncate font-bold">
+                    {displayName || user.email?.split('@')[0]}
+                  </span>
                 </div>
-                <span className="max-w-[90px] truncate">
-                  {displayName || user.email?.split('@')[0]}
-                </span>
               </button>
 
               <button
                 onClick={handleSignOut}
-                className="p-1.5 bg-gray-50 hover:bg-red-50 text-gray-400 hover:text-red-600 rounded-xl transition-all border border-gray-200 hover:border-red-100"
+                className="p-2 bg-gray-50 hover:bg-red-50 text-gray-400 hover:text-red-600 rounded-xl transition-all border border-gray-200 hover:border-red-100"
                 title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -195,7 +214,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
 
       {/* Mobile Menu Content */}
       {isMenuOpen && (
-        <div className="md:hidden bg-white border-t border-gray-50 animate-fadeIn shadow-xl">
+        <div className="lg:hidden bg-white border-t border-gray-50 animate-fadeIn shadow-xl">
           <div className="px-4 py-6 space-y-2">
             {navItems.map((item) => (
               <button
@@ -217,10 +236,36 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
                 <div className="space-y-2">
                   <button
                     onClick={() => handleMobileNavClick('profile')}
-                    className="w-full px-5 py-3 bg-gray-50 rounded-2xl text-xs font-bold text-gray-700 flex items-center justify-between"
+                    className={`w-full px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between border ${
+                      currentPage === 'profile'
+                        ? 'bg-orange-50 border-orange-200 text-orange-900'
+                        : 'bg-gray-50 border-gray-100 text-gray-800'
+                    }`}
                   >
-                    <span>Profile: {displayName || user.email}</span>
-                    <span className="text-[10px] uppercase font-black text-orange-600">View</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={displayName || 'Account'}
+                          className="w-8 h-8 rounded-full object-cover border border-orange-200 flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-orange-500 text-white text-xs font-black flex items-center justify-center flex-shrink-0">
+                          {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
+                        </div>
+                      )}
+                      <div className="text-left min-w-0">
+                        <div className="text-[10px] uppercase tracking-wider font-black text-orange-600">
+                          My Account
+                        </div>
+                        <div className="truncate font-bold text-gray-900">
+                          {displayName || user.email}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] uppercase font-black text-orange-600 flex-shrink-0 ml-2">
+                      Edit Profile
+                    </span>
                   </button>
 
                   <button

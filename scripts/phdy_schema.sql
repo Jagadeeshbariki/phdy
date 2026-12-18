@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 CREATE INDEX IF NOT EXISTS idx_profiles_email ON public.profiles(email);
 CREATE INDEX IF NOT EXISTS idx_profiles_is_admin ON public.profiles(is_admin);
 
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS photo_url TEXT,
+    ADD COLUMN IF NOT EXISTS phone TEXT,
+    ADD COLUMN IF NOT EXISTS date_of_birth DATE,
+    ADD COLUMN IF NOT EXISTS qualification TEXT,
+    ADD COLUMN IF NOT EXISTS reason_to_join TEXT;
+
 -- 2.2 MEMBERSHIP REQUESTS TABLE
 -- Stores applications from users seeking official PHDY membership.
 CREATE TABLE IF NOT EXISTS public.membership_requests (
@@ -52,6 +59,9 @@ CREATE TABLE IF NOT EXISTS public.membership_requests (
 
 CREATE INDEX IF NOT EXISTS idx_membership_requests_user ON public.membership_requests(user_id);
 CREATE INDEX IF NOT EXISTS idx_membership_requests_status ON public.membership_requests(status);
+
+ALTER TABLE public.membership_requests
+    ADD COLUMN IF NOT EXISTS email TEXT;
 
 -- 2.3 MEMBERS TABLE
 -- Stores ONLY officially approved PHDY members.
@@ -128,6 +138,24 @@ DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
 AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Backfill profiles for any pre-existing auth.users missing a public.profiles row
+INSERT INTO public.profiles (id, full_name, email, is_admin, status)
+SELECT
+    u.id,
+    COALESCE(
+        NULLIF(BTRIM(u.raw_user_meta_data->>'full_name'), ''),
+        NULLIF(BTRIM(u.raw_user_meta_data->>'name'), ''),
+        NULLIF(split_part(COALESCE(u.email, ''), '@', 1), ''),
+        'PHDY Member'
+    ),
+    COALESCE(u.email, ''),
+    false,
+    'active'
+FROM auth.users u
+LEFT JOIN public.profiles p ON p.id = u.id
+WHERE p.id IS NULL
+ON CONFLICT (id) DO NOTHING;
 
 -- ==============================================================================
 -- 4. HELPER SECURITY FUNCTIONS
@@ -377,6 +405,201 @@ BEGIN
 END;
 $$;
 
+-- 5.4 SELF-SERVICE USER ACCOUNT UPDATE (Profile, Photo, Member & Request Sync)
+CREATE OR REPLACE FUNCTION public.update_my_account_details(
+    p_full_name TEXT DEFAULT NULL,
+    p_photo_url TEXT DEFAULT NULL,
+    p_phone TEXT DEFAULT NULL,
+    p_date_of_birth DATE DEFAULT NULL,
+    p_qualification TEXT DEFAULT NULL,
+    p_reason_to_join TEXT DEFAULT NULL
+)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID;
+    v_clean_name TEXT;
+    v_clean_photo TEXT;
+    v_clean_phone TEXT;
+    v_clean_qual TEXT;
+    v_clean_reason TEXT;
+BEGIN
+    v_uid := auth.uid();
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Authentication required.';
+    END IF;
+
+    v_clean_name := NULLIF(BTRIM(COALESCE(p_full_name, '')), '');
+    v_clean_photo := NULLIF(BTRIM(COALESCE(p_photo_url, '')), '');
+    v_clean_phone := NULLIF(BTRIM(COALESCE(p_phone, '')), '');
+    v_clean_qual := NULLIF(BTRIM(COALESCE(p_qualification, '')), '');
+    v_clean_reason := NULLIF(BTRIM(COALESCE(p_reason_to_join, '')), '');
+
+    UPDATE public.profiles
+    SET
+        full_name = COALESCE(v_clean_name, full_name),
+        photo_url = CASE WHEN p_photo_url IS NOT NULL THEN v_clean_photo ELSE photo_url END,
+        phone = CASE WHEN p_phone IS NOT NULL THEN v_clean_phone ELSE phone END,
+        date_of_birth = CASE WHEN p_date_of_birth IS NOT NULL THEN p_date_of_birth ELSE date_of_birth END,
+        qualification = CASE WHEN p_qualification IS NOT NULL THEN v_clean_qual ELSE qualification END,
+        reason_to_join = CASE WHEN p_reason_to_join IS NOT NULL THEN v_clean_reason ELSE reason_to_join END,
+        updated_at = NOW()
+    WHERE id = v_uid;
+
+    UPDATE public.members
+    SET
+        full_name = COALESCE(v_clean_name, full_name),
+        photo_url = CASE WHEN p_photo_url IS NOT NULL THEN v_clean_photo ELSE photo_url END,
+        phone = CASE WHEN p_phone IS NOT NULL THEN v_clean_phone ELSE phone END,
+        date_of_birth = CASE WHEN p_date_of_birth IS NOT NULL THEN p_date_of_birth ELSE date_of_birth END,
+        qualification = CASE WHEN p_qualification IS NOT NULL THEN v_clean_qual ELSE qualification END,
+        reason_to_join = CASE WHEN p_reason_to_join IS NOT NULL THEN v_clean_reason ELSE reason_to_join END,
+        updated_at = NOW()
+    WHERE user_id = v_uid;
+
+    UPDATE public.membership_requests
+    SET
+        photo_url = CASE WHEN p_photo_url IS NOT NULL THEN v_clean_photo ELSE photo_url END,
+        phone = CASE WHEN p_phone IS NOT NULL THEN v_clean_phone ELSE phone END,
+        date_of_birth = CASE WHEN p_date_of_birth IS NOT NULL THEN p_date_of_birth ELSE date_of_birth END,
+        qualification = CASE WHEN p_qualification IS NOT NULL THEN v_clean_qual ELSE qualification END,
+        reason_to_join = CASE WHEN p_reason_to_join IS NOT NULL THEN v_clean_reason ELSE reason_to_join END
+    WHERE user_id = v_uid;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'user_id', v_uid,
+        'updated_at', NOW()
+    );
+END;
+$$;
+
+-- 5.5 SUBMIT MEMBERSHIP REQUEST (Auto-ensures profile exists & handles re-apply atomically)
+CREATE OR REPLACE FUNCTION public.submit_my_membership_request(
+    p_full_name TEXT DEFAULT NULL,
+    p_email TEXT DEFAULT NULL,
+    p_photo_url TEXT DEFAULT NULL,
+    p_date_of_birth DATE DEFAULT NULL,
+    p_phone TEXT DEFAULT NULL,
+    p_qualification TEXT DEFAULT NULL,
+    p_reason_to_join TEXT DEFAULT NULL
+)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID;
+    v_auth_email TEXT;
+    v_auth_name TEXT;
+    v_resolved_name TEXT;
+    v_resolved_email TEXT;
+    v_existing_member_status TEXT;
+    v_existing_req_status TEXT;
+    v_req RECORD;
+BEGIN
+    v_uid := auth.uid();
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Authentication required.';
+    END IF;
+
+    SELECT
+        u.email,
+        COALESCE(NULLIF(BTRIM(u.raw_user_meta_data->>'full_name'), ''), NULLIF(BTRIM(u.raw_user_meta_data->>'name'), ''))
+    INTO v_auth_email, v_auth_name
+    FROM auth.users u
+    WHERE u.id = v_uid;
+
+    v_resolved_email := COALESCE(NULLIF(BTRIM(p_email), ''), NULLIF(BTRIM(v_auth_email), ''), '');
+    v_resolved_name := COALESCE(
+        NULLIF(BTRIM(p_full_name), ''),
+        v_auth_name,
+        NULLIF(split_part(v_resolved_email, '@', 1), ''),
+        'PHDY Member'
+    );
+
+    -- Ensure parent row exists in public.profiles so membership_requests_user_id_fkey is always satisfied
+    INSERT INTO public.profiles (id, full_name, email, status, is_admin)
+    VALUES (v_uid, v_resolved_name, v_resolved_email, 'active', false)
+    ON CONFLICT (id) DO UPDATE
+    SET
+        full_name = CASE
+            WHEN LOWER(COALESCE(BTRIM(public.profiles.full_name), '')) IN ('', 'phdy member', 'member', 'applicant', 'registered user')
+            THEN EXCLUDED.full_name
+            ELSE public.profiles.full_name
+        END,
+        email = COALESCE(NULLIF(BTRIM(public.profiles.email), ''), EXCLUDED.email),
+        updated_at = NOW();
+
+    SELECT status INTO v_existing_member_status
+    FROM public.members
+    WHERE user_id = v_uid
+    LIMIT 1;
+
+    IF LOWER(COALESCE(v_existing_member_status, '')) = 'active' THEN
+        RAISE EXCEPTION 'You are already an approved PHDY member.';
+    END IF;
+
+    SELECT status INTO v_existing_req_status
+    FROM public.membership_requests
+    WHERE user_id = v_uid
+    LIMIT 1;
+
+    IF LOWER(COALESCE(v_existing_req_status, '')) = 'pending' THEN
+        RAISE EXCEPTION 'You already have a membership application under review.';
+    END IF;
+
+    INSERT INTO public.membership_requests (
+        user_id,
+        email,
+        photo_url,
+        date_of_birth,
+        phone,
+        qualification,
+        reason_to_join,
+        status,
+        submitted_at,
+        reviewed_at,
+        reviewed_by,
+        admin_remarks
+    )
+    VALUES (
+        v_uid,
+        NULLIF(v_resolved_email, ''),
+        NULLIF(BTRIM(COALESCE(p_photo_url, '')), ''),
+        p_date_of_birth,
+        NULLIF(BTRIM(COALESCE(p_phone, '')), ''),
+        NULLIF(BTRIM(COALESCE(p_qualification, '')), ''),
+        NULLIF(BTRIM(COALESCE(p_reason_to_join, '')), ''),
+        'pending',
+        NOW(),
+        NULL,
+        NULL,
+        NULL
+    )
+    ON CONFLICT (user_id) DO UPDATE
+    SET
+        email = COALESCE(EXCLUDED.email, public.membership_requests.email),
+        photo_url = COALESCE(EXCLUDED.photo_url, public.membership_requests.photo_url),
+        date_of_birth = COALESCE(EXCLUDED.date_of_birth, public.membership_requests.date_of_birth),
+        phone = EXCLUDED.phone,
+        qualification = EXCLUDED.qualification,
+        reason_to_join = EXCLUDED.reason_to_join,
+        status = 'pending',
+        submitted_at = NOW(),
+        reviewed_at = NULL,
+        reviewed_by = NULL,
+        admin_remarks = NULL
+    RETURNING * INTO v_req;
+
+    RETURN to_jsonb(v_req);
+END;
+$$;
+
 -- ==============================================================================
 -- 6. ROW LEVEL SECURITY (RLS) POLICIES
 -- ==============================================================================
@@ -392,6 +615,15 @@ USING (
     auth.uid() = id 
     OR public.is_admin()
     OR status = 'active'
+);
+
+DROP POLICY IF EXISTS "profiles_insert_own" ON public.profiles;
+CREATE POLICY "profiles_insert_own"
+ON public.profiles FOR INSERT
+TO authenticated
+WITH CHECK (
+    (auth.uid() = id AND is_admin = false AND status = 'active')
+    OR public.is_admin()
 );
 
 DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
@@ -437,7 +669,7 @@ DROP POLICY IF EXISTS "requests_user_update_own_pending" ON public.membership_re
 CREATE POLICY "requests_user_update_own_pending"
 ON public.membership_requests FOR UPDATE
 TO authenticated
-USING ((auth.uid() = user_id AND status = 'pending') OR public.is_admin())
+USING ((auth.uid() = user_id AND status IN ('pending', 'rejected')) OR public.is_admin())
 WITH CHECK (
     (auth.uid() = user_id AND status = 'pending' AND reviewed_at IS NULL AND reviewed_by IS NULL)
     OR public.is_admin()
@@ -460,6 +692,17 @@ USING (
     status = 'active' 
     OR auth.uid() = user_id 
     OR public.is_admin()
+);
+
+DROP POLICY IF EXISTS "members_update_own" ON public.members;
+CREATE POLICY "members_update_own"
+ON public.members FOR UPDATE
+TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (
+    auth.uid() = user_id
+    AND status = (SELECT m.status FROM public.members m WHERE m.user_id = auth.uid())
+    AND membership_number = (SELECT m.membership_number FROM public.members m WHERE m.user_id = auth.uid())
 );
 
 DROP POLICY IF EXISTS "members_admin_all" ON public.members;
@@ -561,6 +804,10 @@ VALUES ('membership-photos', 'membership-photos', true)
 ON CONFLICT (id) DO UPDATE SET public = true;
 
 INSERT INTO storage.buckets (id, name, public)
+VALUES ('member-photos', 'member-photos', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+INSERT INTO storage.buckets (id, name, public)
 VALUES ('phdy-receipts', 'phdy-receipts', true)
 ON CONFLICT (id) DO UPDATE SET public = true;
 
@@ -569,7 +816,7 @@ CREATE POLICY "User can upload own photo"
 ON storage.objects FOR INSERT
 TO authenticated
 WITH CHECK (
-    bucket_id = 'membership-photos'
+    bucket_id IN ('membership-photos', 'member-photos')
     AND (storage.foldername(name))[1] = auth.uid()::TEXT
 );
 
@@ -578,7 +825,7 @@ CREATE POLICY "User can update own photo"
 ON storage.objects FOR UPDATE
 TO authenticated
 USING (
-    bucket_id = 'membership-photos'
+    bucket_id IN ('membership-photos', 'member-photos')
     AND (storage.foldername(name))[1] = auth.uid()::TEXT
 );
 
@@ -586,7 +833,7 @@ DROP POLICY IF EXISTS "Public can view membership photos" ON storage.objects;
 CREATE POLICY "Public can view membership photos"
 ON storage.objects FOR SELECT
 TO authenticated, anon
-USING (bucket_id = 'membership-photos');
+USING (bucket_id IN ('membership-photos', 'member-photos'));
 
 DROP POLICY IF EXISTS "Admin upload phdy receipts" ON storage.objects;
 CREATE POLICY "Admin upload phdy receipts"

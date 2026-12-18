@@ -12,7 +12,8 @@ import {
   FileText, 
   CheckCircle2,
   Sparkles,
-  Users
+  Users,
+  UserCog
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -24,6 +25,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ loggedInUser, onNa
   const { user, profile, membership, membershipRequest, isAdmin, isMember, loading } = useAuth();
 
   const displayName = profile?.full_name || user?.user_metadata?.full_name || loggedInUser?.email?.split('@')[0] || 'Member';
+  const avatarUrl =
+    membership?.photo_url ||
+    profile?.photo_url ||
+    membershipRequest?.photo_url ||
+    user?.user_metadata?.photo_url ||
+    null;
 
   return (
     <div className="min-h-screen bg-slate-50 pt-6 pb-16">
@@ -56,9 +63,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ loggedInUser, onNa
             )}
             <button
               onClick={() => onNavigate('profile')}
-              className="px-4 py-2.5 bg-black/20 hover:bg-black/30 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all border border-white/20"
+              className="px-4 py-2 bg-black/25 hover:bg-black/35 text-white rounded-xl font-bold text-xs flex items-center gap-2 transition-all border border-white/25"
             >
-              <span>My Profile</span>
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={displayName} className="w-5 h-5 rounded-full object-cover border border-white/70" />
+              ) : (
+                <UserCog className="w-4 h-4" />
+              )}
+              <span>My Account &amp; Edit Details</span>
             </button>
           </div>
         </div>

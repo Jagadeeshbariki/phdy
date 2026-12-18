@@ -45,7 +45,7 @@ import {
   Area
 } from 'recharts';
 import CameraModal from '../components/CameraModal';
-import { isSupabaseConfigured, phdyFundsService, supabase, membershipService } from '../lib/supabaseClient';
+import { isSupabaseConfigured, phdyFundsService, supabase, membershipService, invalidateActiveMembersCache } from '../lib/supabaseClient';
 import { useAuth } from '../src/auth/AuthProvider';
 
 const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
@@ -445,7 +445,11 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
     if (isSupabaseConfigured()) {
       setRealtimeConnected(true);
-      const unsubscribe = phdyFundsService.subscribeToRealtime(() => {
+      const unsubscribe = phdyFundsService.subscribeToRealtime((table) => {
+        if (table === 'members') {
+          invalidateActiveMembersCache();
+          fetchUserProfile();
+        }
         fetchAllAccountingData(true);
       });
       return () => {

@@ -1,4 +1,9 @@
-import { supabase, isSupabaseConfigured, getAuthRedirectUrl } from '../lib/supabaseClient';
+import {
+  supabase,
+  isSupabaseConfigured,
+  getAuthRedirectUrl,
+  invalidateActiveMembersCache,
+} from '../lib/supabaseClient';
 
 export interface UserProfile {
   id: string;
@@ -6,6 +11,11 @@ export interface UserProfile {
   email: string;
   status: 'active' | 'blocked';
   is_admin: boolean;
+  photo_url?: string | null;
+  phone?: string | null;
+  date_of_birth?: string | null;
+  qualification?: string | null;
+  reason_to_join?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -180,22 +190,32 @@ export const authService = {
     if (error) throw error;
   },
 
-  // 7. Get Current User Profile from `profiles`
+  // 7. Get Current User Profile from `profiles` (merged with auth metadata fallbacks)
   async getCurrentProfile(userId: string): Promise<UserProfile | null> {
     if (!isSupabaseConfigured()) return null;
 
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
+      const [{ data, error }, { data: authData }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase.auth.getUser(),
+      ]);
 
       if (error) {
         console.warn('[Supabase Profile] Error fetching profile:', error.message);
         return null;
       }
-      return data as UserProfile;
+      if (!data) return null;
+
+      const meta = authData?.user?.id === userId ? (authData.user.user_metadata || {}) : {};
+      return {
+        ...data,
+        full_name: data.full_name || meta.full_name || meta.name || '',
+        photo_url: data.photo_url || meta.photo_url || null,
+        phone: data.phone || meta.phone || null,
+        date_of_birth: data.date_of_birth || meta.date_of_birth || null,
+        qualification: data.qualification || meta.qualification || null,
+        reason_to_join: data.reason_to_join || meta.reason_to_join || null,
+      } as UserProfile;
     } catch {
       return null;
     }
@@ -233,16 +253,21 @@ export const authService = {
     };
 
     try {
-      const [{ data }, { data: prof }, { data: reqData }] = await Promise.all([
+      const [{ data }, { data: prof }, { data: reqData }, { data: authData }] = await Promise.all([
         supabase.from('members').select('*').eq('user_id', userId).maybeSingle(),
-        supabase.from('profiles').select('id, full_name, email, status, is_admin').eq('id', userId).maybeSingle(),
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         supabase.from('membership_requests').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.auth.getUser(),
       ]);
+
+      const meta = authData?.user?.id === userId ? (authData.user.user_metadata || {}) : {};
 
       const resolvedName = !isPlaceholderName(prof?.full_name)
         ? String(prof!.full_name).trim()
         : !isPlaceholderName(data?.full_name)
         ? String(data!.full_name).trim()
+        : !isPlaceholderName(meta.full_name)
+        ? String(meta.full_name).trim()
         : prof?.email
         ? String(prof.email).split('@')[0]
         : 'PHDY Member';
@@ -253,11 +278,11 @@ export const authService = {
           full_name: resolvedName,
           email: prof?.email || (reqData as any)?.email || null,
           role: prof?.is_admin ? 'Administrator' : 'PHDY Member',
-          photo_url: data.photo_url || reqData?.photo_url || null,
-          date_of_birth: data.date_of_birth || reqData?.date_of_birth || null,
-          phone: data.phone || reqData?.phone || null,
-          qualification: data.qualification || reqData?.qualification || null,
-          reason_to_join: data.reason_to_join || reqData?.reason_to_join || null,
+          photo_url: data.photo_url || reqData?.photo_url || prof?.photo_url || meta.photo_url || null,
+          date_of_birth: data.date_of_birth || reqData?.date_of_birth || prof?.date_of_birth || meta.date_of_birth || null,
+          phone: data.phone || reqData?.phone || prof?.phone || meta.phone || null,
+          qualification: data.qualification || reqData?.qualification || prof?.qualification || meta.qualification || null,
+          reason_to_join: data.reason_to_join || reqData?.reason_to_join || prof?.reason_to_join || meta.reason_to_join || null,
           joined_at: data.joined_at || reqData?.submitted_at || data.approved_at || data.created_at,
           approved_at: data.approved_at || reqData?.reviewed_at || data.joined_at || data.created_at,
         } as OfficialMember;
@@ -306,5 +331,127 @@ export const authService = {
     } catch {}
 
     return null;
+  },
+
+  // 10. Self-Service Account Details Update (Auth Metadata + RPC + Table Sync)
+  async updateMyAccountDetails(params: {
+    userId: string;
+    fullName: string;
+    photoUrl?: string | null;
+    phone?: string;
+    dateOfBirth?: string;
+    qualification?: string;
+    reasonToJoin?: string;
+  }) {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    const cleanName = params.fullName.trim();
+    if (!cleanName) {
+      throw new Error('Full name is required.');
+    }
+
+    const cleanPhoto = params.photoUrl !== undefined ? (params.photoUrl || null) : undefined;
+    const cleanPhone = params.phone !== undefined ? params.phone.trim() : undefined;
+    const cleanDob = params.dateOfBirth !== undefined ? (params.dateOfBirth.trim() || null) : undefined;
+    const cleanQual = params.qualification !== undefined ? params.qualification.trim() : undefined;
+    const cleanReason = params.reasonToJoin !== undefined ? params.reasonToJoin.trim() : undefined;
+
+    // 1. Sync into Supabase Auth user_metadata so details persist across every account
+    const metadataUpdate: Record<string, any> = {
+      full_name: cleanName,
+      name: cleanName,
+    };
+    if (cleanPhoto !== undefined) metadataUpdate.photo_url = cleanPhoto;
+    if (cleanPhone !== undefined) metadataUpdate.phone = cleanPhone || null;
+    if (cleanDob !== undefined) metadataUpdate.date_of_birth = cleanDob;
+    if (cleanQual !== undefined) metadataUpdate.qualification = cleanQual || null;
+    if (cleanReason !== undefined) metadataUpdate.reason_to_join = cleanReason || null;
+
+    const { error: authErr } = await supabase.auth.updateUser({
+      data: metadataUpdate,
+    });
+    if (authErr) {
+      console.warn('[Auth metadata update notice]:', authErr.message);
+    }
+
+    // 2. Try atomic SECURITY DEFINER RPC first (updates profiles, members & membership_requests safely)
+    let rpcSucceeded = false;
+    try {
+      const { error: rpcError } = await supabase.rpc('update_my_account_details', {
+        p_full_name: cleanName,
+        p_photo_url: cleanPhoto !== undefined ? (cleanPhoto ?? '') : null,
+        p_phone: cleanPhone !== undefined ? cleanPhone : null,
+        p_date_of_birth: cleanDob || null,
+        p_qualification: cleanQual !== undefined ? cleanQual : null,
+        p_reason_to_join: cleanReason !== undefined ? cleanReason : null,
+      });
+      if (!rpcError) {
+        rpcSucceeded = true;
+      }
+    } catch {}
+
+    // 3. Direct table fallback updates if RPC isn't installed yet
+    if (!rpcSucceeded) {
+      // Update `profiles` (full_name guaranteed, extended columns if migrated)
+      const fullProfilePayload: Record<string, any> = {
+        full_name: cleanName,
+        updated_at: new Date().toISOString(),
+      };
+      if (cleanPhoto !== undefined) fullProfilePayload.photo_url = cleanPhoto;
+      if (cleanPhone !== undefined) fullProfilePayload.phone = cleanPhone || null;
+      if (cleanDob !== undefined) fullProfilePayload.date_of_birth = cleanDob;
+      if (cleanQual !== undefined) fullProfilePayload.qualification = cleanQual || null;
+      if (cleanReason !== undefined) fullProfilePayload.reason_to_join = cleanReason || null;
+
+      const { error: fullProfErr } = await supabase
+        .from('profiles')
+        .update(fullProfilePayload)
+        .eq('id', params.userId);
+
+      if (fullProfErr) {
+        // Fallback if optional profile columns aren't created yet
+        await supabase
+          .from('profiles')
+          .update({ full_name: cleanName, updated_at: new Date().toISOString() })
+          .eq('id', params.userId);
+      }
+
+      // Sync `members` row (succeeds if members_update_own RLS or admin policy is active)
+      const memberPayload: Record<string, any> = {
+        full_name: cleanName,
+        updated_at: new Date().toISOString(),
+      };
+      if (cleanPhoto !== undefined) memberPayload.photo_url = cleanPhoto;
+      if (cleanPhone !== undefined) memberPayload.phone = cleanPhone || null;
+      if (cleanDob !== undefined) memberPayload.date_of_birth = cleanDob;
+      if (cleanQual !== undefined) memberPayload.qualification = cleanQual || null;
+      if (cleanReason !== undefined) memberPayload.reason_to_join = cleanReason || null;
+
+      try {
+        await supabase.from('members').update(memberPayload).eq('user_id', params.userId);
+      } catch {}
+
+      // Sync `membership_requests` if still pending
+      const reqPayload: Record<string, any> = {};
+      if (cleanPhoto !== undefined) reqPayload.photo_url = cleanPhoto;
+      if (cleanPhone !== undefined) reqPayload.phone = cleanPhone || null;
+      if (cleanDob !== undefined) reqPayload.date_of_birth = cleanDob;
+      if (cleanQual !== undefined) reqPayload.qualification = cleanQual || null;
+      if (cleanReason !== undefined) reqPayload.reason_to_join = cleanReason || null;
+      if (Object.keys(reqPayload).length > 0) {
+        try {
+          await supabase
+            .from('membership_requests')
+            .update(reqPayload)
+            .eq('user_id', params.userId)
+            .eq('status', 'pending');
+        } catch {}
+      }
+    }
+
+    invalidateActiveMembersCache();
+    return { success: true };
   },
 };

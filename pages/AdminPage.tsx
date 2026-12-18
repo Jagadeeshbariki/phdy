@@ -46,7 +46,8 @@ import {
   villageAccountingService,
   getAuthRedirectUrl,
   gisLayersService,
-  adminUsersService
+  adminUsersService,
+  invalidateActiveMembersCache
 } from '../lib/supabaseClient';
 
 const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
@@ -283,7 +284,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     return 'In Progress';
   };
 
-  const fetchSpreadsheetMembers = async () => {
+  const fetchSpreadsheetMembers = async (forceRefresh = false) => {
     if (!loggedInUser) return;
     setIsRefreshing(true);
     try {
@@ -291,7 +292,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       let membersFromSupabase: any[] = [];
       if (isSupabaseConfigured()) {
         try {
-          const res = await membershipService.getActiveMembers();
+          const res = await membershipService.getActiveMembers(forceRefresh);
           if (res && Array.isArray(res)) {
             membersFromSupabase = res;
           }
@@ -1102,7 +1103,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         await supabase.from('members').delete().eq('membership_number', member["Id.No"]);
       }
     }
-    setTimeout(() => { fetchSpreadsheetMembers(); setDeletingId(null); }, 400);
+    invalidateActiveMembersCache();
+    setTimeout(() => { fetchSpreadsheetMembers(true); setDeletingId(null); }, 400);
   };
 
   const handleApproveJoinRequest = async (req: any) => {
@@ -1319,9 +1321,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         password: ''
       });
 
+      invalidateActiveMembersCache();
       await fetchSpreadsheetJoinRequests();
       await fetchSpreadsheetUsers();
-      await fetchSpreadsheetMembers();
+      await fetchSpreadsheetMembers(true);
     } catch (err: any) {
       alert(`Approval processed: ${err.message || 'Complete'}`);
     } finally {
@@ -1684,8 +1687,9 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           }
         }
 
+        invalidateActiveMembersCache();
         alert("Photo updated successfully!");
-        await fetchSpreadsheetMembers();
+        await fetchSpreadsheetMembers(true);
       } catch (err) {
         alert("Failed to update photo");
       } finally {
@@ -1823,7 +1827,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       Showing officially approved members who registered through the <strong>PHDY Membership Registration Form</strong>.
                     </p>
                   </div>
-                  <button onClick={fetchSpreadsheetMembers} className="px-5 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border border-orange-100">
+                  <button onClick={() => fetchSpreadsheetMembers(true)} className="px-5 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border border-orange-100">
                     <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                     <span>Sync Members</span>
                   </button>

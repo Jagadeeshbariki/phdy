@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { CheckCircle2, Search, Award, User } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { CheckCircle2, Search, Award, User, RefreshCw } from 'lucide-react';
 import { membershipService } from '../src/services/membershipService';
 import { OfficialMember } from '../src/services/authService';
 
@@ -15,6 +15,10 @@ export interface DisplayMember {
   status: 'active';
 }
 
+interface MembersListProps {
+  onMembersCountChange?: (count: number) => void;
+}
+
 const getInitials = (name: string): string => {
   const parts = String(name || 'PM').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'PM';
@@ -22,21 +26,23 @@ const getInitials = (name: string): string => {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 };
 
-const MembersList: React.FC = () => {
+const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
   const [members, setMembers] = useState<DisplayMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  const fetchMembers = async () => {
+  const fetchMembers = useCallback(async (forceRefresh = false) => {
     try {
-      setLoading(true);
+      if (forceRefresh) setRefreshing(true);
+      else setLoading(true);
 
       // Fetch ONLY registered and approved active members from Supabase `members` table
       // (Existing/hardcoded members in AboutConfig.json are intentionally hidden here, not removed)
       let officialApprovedMembers: OfficialMember[] = [];
       try {
-        officialApprovedMembers = await membershipService.getActiveMembers();
+        officialApprovedMembers = await membershipService.getActiveMembers(forceRefresh);
       } catch (err) {
         console.warn('[Supabase Members Fetch]:', err);
       }
@@ -70,16 +76,19 @@ const MembersList: React.FC = () => {
         });
 
       setMembers(list);
+      onMembersCountChange?.(list.length);
     } catch (err) {
       console.error('Error fetching members:', err);
+      onMembersCountChange?.(0);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, [onMembersCountChange]);
 
   useEffect(() => {
-    fetchMembers();
-  }, []);
+    fetchMembers(false);
+  }, [fetchMembers]);
 
   const filteredMembers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -126,9 +135,19 @@ const MembersList: React.FC = () => {
           />
         </div>
 
-        {/* Registered Member Count */}
-        <div className="px-4 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 shadow-sm tabular-nums">
-          Registered Members: <span className="text-orange-600 font-black">{members.length}</span>
+        {/* Registered Member Count & Refresh */}
+        <div className="flex items-center gap-2">
+          <div className="px-4 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 shadow-sm tabular-nums">
+            Registered Members: <span className="text-orange-600 font-black">{members.length}</span>
+          </div>
+          <button
+            onClick={() => fetchMembers(true)}
+            disabled={loading || refreshing}
+            title="Refresh directory"
+            className="p-2 bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-200 rounded-xl text-gray-600 hover:text-orange-600 shadow-sm transition-all disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
@@ -164,7 +183,9 @@ const MembersList: React.FC = () => {
                   {hasValidImage ? (
                     <img 
                       src={member.image!} 
-                      alt={member.name} 
+                      alt={member.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       onError={() => setFailedImages((prev) => ({ ...prev, [member.id]: true }))}
                     />

@@ -774,6 +774,7 @@ export const adminUsersService = {
       };
     }
 
+    invalidateActiveMembersCache();
     return {
       deletedFromDb: true,
       authDeleted: rpcSucceeded,
@@ -782,6 +783,168 @@ export const adminUsersService = {
         : 'User deleted from Supabase Database.',
     };
   },
+};
+
+// ============================================================================
+// 1C. SHARED ACTIVE MEMBERS CACHE & FAST PARALLEL LOADER
+// ============================================================================
+const ACTIVE_MEMBERS_TTL_MS = 30_000;
+let activeMembersCache: { data: any[]; ts: number } | null = null;
+let activeMembersInFlight: Promise<any[]> | null = null;
+
+export const invalidateActiveMembersCache = () => {
+  activeMembersCache = null;
+};
+
+const isPlaceholderMemberName = (val?: string | null): boolean => {
+  const s = String(val || '').trim().toLowerCase();
+  return !s || s === 'phdy member' || s === 'member' || s === 'applicant' || s === 'registered user';
+};
+
+export const fetchCanonicalActiveMembers = async (forceRefresh = false): Promise<any[]> => {
+  if (!isSupabaseConfigured()) return [];
+
+  if (!forceRefresh && activeMembersCache && Date.now() - activeMembersCache.ts < ACTIVE_MEMBERS_TTL_MS) {
+    return activeMembersCache.data;
+  }
+
+  if (!forceRefresh && activeMembersInFlight) {
+    return activeMembersInFlight;
+  }
+
+  const run = async (): Promise<any[]> => {
+    try {
+      // Execute members join, lightweight membership_requests metadata, and session check in ONE parallel batch
+      const [joinedRes, reqRes, sessionRes] = await Promise.all([
+        supabase
+          .from('members')
+          .select(
+            'id, user_id, membership_number, full_name, photo_url, date_of_birth, phone, qualification, reason_to_join, joined_at, approved_at, status, created_at, profiles:user_id(id, full_name, email, status, is_admin)'
+          )
+          .eq('status', 'active')
+          .order('membership_number', { ascending: true }),
+        supabase
+          .from('membership_requests')
+          .select('user_id, date_of_birth, phone, qualification, reason_to_join, submitted_at, reviewed_at'),
+        supabase.auth.getSession(),
+      ]);
+
+      let rows: any[] = [];
+      if (!joinedRes.error && Array.isArray(joinedRes.data)) {
+        rows = joinedRes.data;
+      } else {
+        const plainRes = await supabase
+          .from('members')
+          .select(
+            'id, user_id, membership_number, full_name, photo_url, date_of_birth, phone, qualification, reason_to_join, joined_at, approved_at, status, created_at'
+          )
+          .eq('status', 'active')
+          .order('membership_number', { ascending: true });
+        if (plainRes.error || !plainRes.data) return [];
+        rows = plainRes.data;
+      }
+
+      // Only query profiles separately for rows where the PostgREST FK join didn't hydrate `profiles`
+      const missingProfileIds = Array.from(
+        new Set(rows.filter((m) => m.user_id && !m.profiles).map((m) => m.user_id))
+      );
+      const profilesMap = new Map<string, any>();
+      if (missingProfileIds.length > 0) {
+        try {
+          const { data: profs } = await supabase
+            .from('profiles')
+            .select('id, full_name, email, status, is_admin')
+            .in('id', missingProfileIds);
+          if (Array.isArray(profs)) {
+            profs.forEach((p: any) => profilesMap.set(p.id, p));
+          }
+        } catch {}
+      }
+
+      const requestsMap = new Map<string, any>();
+      let allRequestsReadable = false;
+      if (!reqRes.error && Array.isArray(reqRes.data)) {
+        reqRes.data.forEach((r: any) => {
+          if (r.user_id) requestsMap.set(r.user_id, r);
+        });
+        const uid = sessionRes?.data?.session?.user?.id;
+        if (reqRes.data.some((r: any) => r.user_id && r.user_id !== uid)) {
+          allRequestsReadable = true;
+        }
+      }
+
+      // Strict filter: ONLY applicants who registered through the registration form
+      const filtered = rows.filter((m) => {
+        if (!m.user_id || m.user_id === '00000000-0000-0000-0000-000000000001') return false;
+        const memNo = String(m.membership_number || '').trim().toUpperCase();
+        if (!memNo || memNo === 'FOUNDING' || memNo === 'USER' || memNo === 'MEM') return false;
+        if (!memNo.startsWith('PHDY-')) return false;
+        if (allRequestsReadable && !requestsMap.has(m.user_id)) return false;
+        return true;
+      });
+
+      // Only fetch request photos for members that actually lack a photo_url on `members`
+      const missingPhotoIds = filtered.filter((m) => !m.photo_url).map((m) => m.user_id);
+      const reqPhotosMap = new Map<string, string>();
+      if (missingPhotoIds.length > 0) {
+        try {
+          const { data: photoRows } = await supabase
+            .from('membership_requests')
+            .select('user_id, photo_url')
+            .in('user_id', missingPhotoIds);
+          if (Array.isArray(photoRows)) {
+            photoRows.forEach((pr: any) => {
+              if (pr.user_id && pr.photo_url) reqPhotosMap.set(pr.user_id, pr.photo_url);
+            });
+          }
+        } catch {}
+      }
+
+      const result = filtered.map((m) => {
+        const prof = m.profiles || profilesMap.get(m.user_id) || null;
+        const req = requestsMap.get(m.user_id) || null;
+        const email = prof?.email || m.email || null;
+        const resolvedName = !isPlaceholderMemberName(prof?.full_name)
+          ? String(prof.full_name).trim()
+          : !isPlaceholderMemberName(m.full_name)
+          ? String(m.full_name).trim()
+          : email
+          ? String(email).split('@')[0]
+          : 'PHDY Member';
+
+        const photoUrl = m.photo_url || reqPhotosMap.get(m.user_id) || null;
+        const phoneVal = m.phone || req?.phone || null;
+
+        return {
+          ...m,
+          name: resolvedName,
+          full_name: resolvedName,
+          email,
+          role: prof?.is_admin ? 'Administrator' : (m.role || 'PHDY Member'),
+          photo_url: photoUrl,
+          date_of_birth: m.date_of_birth || req?.date_of_birth || null,
+          phone: phoneVal,
+          mobile: phoneVal || '',
+          qualification: m.qualification || req?.qualification || null,
+          reason_to_join: m.reason_to_join || req?.reason_to_join || null,
+          joined_at: m.joined_at || req?.submitted_at || m.approved_at || m.created_at || '',
+          approved_at: m.approved_at || req?.reviewed_at || m.joined_at || m.created_at || '',
+          profiles: prof || undefined,
+          is_active: true,
+        };
+      });
+
+      activeMembersCache = { data: result, ts: Date.now() };
+      return result;
+    } catch {
+      return activeMembersCache?.data || [];
+    } finally {
+      activeMembersInFlight = null;
+    }
+  };
+
+  activeMembersInFlight = run();
+  return activeMembersInFlight;
 };
 
 // ============================================================================
@@ -846,109 +1009,9 @@ export const membershipService = {
     return { success: false, reason: 'unconfigured' };
   },
 
-  // Get active approved members who registered through the registration form
-  async getActiveMembers() {
-    if (!isSupabaseConfigured()) return [];
-    const isPlaceholderName = (val?: string | null): boolean => {
-      const s = String(val || '').trim().toLowerCase();
-      return !s || s === 'phdy member' || s === 'member' || s === 'applicant' || s === 'registered user';
-    };
-
-    try {
-      let rows: any[] = [];
-      const { data, error } = await supabase
-        .from('members')
-        .select('*, profiles:user_id(id, full_name, email, status, is_admin)')
-        .eq('status', 'active')
-        .order('membership_number', { ascending: true });
-
-      if (!error && Array.isArray(data)) {
-        rows = data;
-      } else {
-        const fallback = await supabase
-          .from('members')
-          .select('*')
-          .eq('status', 'active')
-          .order('membership_number', { ascending: true });
-        if (fallback.error || !fallback.data) return [];
-        rows = fallback.data;
-      }
-
-      const profilesMap = new Map<string, any>();
-      try {
-        const userIds = Array.from(new Set(rows.map((m) => m.user_id).filter(Boolean)));
-        if (userIds.length > 0) {
-          const { data: profs } = await supabase
-            .from('profiles')
-            .select('id, full_name, email, status, is_admin')
-            .in('id', userIds);
-          if (Array.isArray(profs)) {
-            profs.forEach((p: any) => profilesMap.set(p.id, p));
-          }
-        }
-      } catch {}
-
-      const requestsMap = new Map<string, any>();
-      let allRequestsReadable = false;
-      try {
-        const { data: reqRows, error: reqErr } = await supabase
-          .from('membership_requests')
-          .select('*');
-        if (!reqErr && Array.isArray(reqRows)) {
-          reqRows.forEach((r: any) => {
-            if (r.user_id) requestsMap.set(r.user_id, r);
-          });
-          const { data: sessionData } = await supabase.auth.getSession();
-          const uid = sessionData?.session?.user?.id;
-          if (reqRows.some((r: any) => r.user_id && r.user_id !== uid)) {
-            allRequestsReadable = true;
-          }
-        }
-      } catch {}
-
-      const filtered = rows.filter((m) => {
-        if (!m.user_id || m.user_id === '00000000-0000-0000-0000-000000000001') return false;
-        const memNo = String(m.membership_number || '').trim().toUpperCase();
-        if (!memNo || memNo === 'FOUNDING' || memNo === 'USER' || memNo === 'MEM') return false;
-        if (!memNo.startsWith('PHDY-')) return false;
-        if (allRequestsReadable && !requestsMap.has(m.user_id)) return false;
-        return true;
-      });
-
-      return filtered.map((m) => {
-        const prof = m.profiles || profilesMap.get(m.user_id) || null;
-        const req = requestsMap.get(m.user_id) || null;
-        const email = prof?.email || req?.email || m.email || '';
-        const name = !isPlaceholderName(prof?.full_name)
-          ? String(prof.full_name).trim()
-          : !isPlaceholderName(m.full_name)
-          ? String(m.full_name).trim()
-          : email
-          ? String(email).split('@')[0]
-          : 'PHDY Member';
-
-        return {
-          id: m.id,
-          user_id: m.user_id,
-          membership_number: m.membership_number || m.id || '',
-          name,
-          full_name: name,
-          role: prof?.is_admin ? 'Administrator' : (m.role || 'PHDY Member'),
-          qualification: m.qualification || req?.qualification || '',
-          date_of_birth: m.date_of_birth || req?.date_of_birth || '',
-          reason_to_join: m.reason_to_join || req?.reason_to_join || '',
-          joined_at: m.joined_at || req?.submitted_at || m.approved_at || m.created_at || '',
-          approved_at: m.approved_at || req?.reviewed_at || m.joined_at || m.created_at || '',
-          email,
-          mobile: m.phone || req?.phone || '',
-          phone: m.phone || req?.phone || '',
-          photo_url: m.photo_url || req?.photo_url || '',
-          is_active: true,
-        };
-      });
-    } catch {}
-
-    return [];
+  // Get active approved members who registered through the registration form (cached + deduplicated)
+  async getActiveMembers(forceRefresh = false) {
+    return fetchCanonicalActiveMembers(forceRefresh);
   },
 
   // Get all membership applications / join requests with applicant profile details
@@ -1114,7 +1177,10 @@ export const membershipService = {
         .from('members')
         .delete()
         .eq('id', id);
-      if (!error) return true;
+      if (!error) {
+        invalidateActiveMembersCache();
+        return true;
+      }
     } catch {}
 
     return false;

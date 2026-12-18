@@ -1,27 +1,9 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import MembersList from '../components/MembersList';
-import { membershipService } from '../src/services/membershipService';
 
 const MembersPage: React.FC = () => {
   const [registeredCount, setRegisteredCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    membershipService
-      .getActiveMembers()
-      .then((list) => {
-        if (mounted) {
-          setRegisteredCount(list.filter((m) => Boolean(m.user_id)).length);
-        }
-      })
-      .catch(() => {
-        if (mounted) setRegisteredCount(0);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   return (
     <div className="animate-fadeIn py-16 px-4 bg-gray-50">
@@ -74,7 +56,7 @@ const MembersPage: React.FC = () => {
             </div>
         </div>
 
-        <MembersList />
+        <MembersList onMembersCountChange={setRegisteredCount} />
       </div>
     </div>
   );

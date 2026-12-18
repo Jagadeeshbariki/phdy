@@ -119,8 +119,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshAuth = useCallback(async () => {
-    if (user) {
-      await fetchUserData(user);
+    try {
+      const { data } = await supabase.auth.getUser();
+      const latestUser = data?.user || user;
+      if (latestUser) {
+        setUser(latestUser);
+        await fetchUserData(latestUser);
+      }
+    } catch {
+      if (user) {
+        await fetchUserData(user);
+      }
     }
   }, [user, fetchUserData]);
 
