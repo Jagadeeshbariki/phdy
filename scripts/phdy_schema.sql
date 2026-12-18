@@ -150,12 +150,17 @@ SELECT
         'PHDY Member'
     ),
     COALESCE(u.email, ''),
-    false,
+    LOWER(COALESCE(u.email, '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'),
     'active'
 FROM auth.users u
 LEFT JOIN public.profiles p ON p.id = u.id
 WHERE p.id IS NULL
 ON CONFLICT (id) DO NOTHING;
+
+UPDATE public.profiles
+SET is_admin = true, status = 'active', updated_at = NOW()
+WHERE LOWER(COALESCE(email, '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org')
+  AND (is_admin IS DISTINCT FROM true OR status IS DISTINCT FROM 'active');
 
 -- ==============================================================================
 -- 4. HELPER SECURITY FUNCTIONS
@@ -170,6 +175,14 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org') THEN
+        RETURN true;
+    END IF;
+
     RETURN EXISTS (
         SELECT 1 
         FROM public.profiles 

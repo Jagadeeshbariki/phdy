@@ -211,6 +211,14 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
     incomeCategoryId: 'All',
     expenseCategoryId: 'All',
   });
+  const hasManualFyRef = React.useRef(false);
+
+  const handleFiltersChange = useCallback((next: FinanceFilters) => {
+    if (next.financialYear !== filters.financialYear) {
+      hasManualFyRef.current = true;
+    }
+    setFilters(next);
+  }, [filters.financialYear]);
 
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -256,6 +264,16 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
       setActiveSection('dashboard');
     }
   }, [allowedNav, activeSection]);
+
+  useEffect(() => {
+    if (hasManualFyRef.current || !bundle.settings) return;
+    const defaultFY =
+      bundle.settings.active_financial_year ||
+      getCurrentFinancialYear(bundle.settings.financial_year_start_month || 4);
+    if (defaultFY) {
+      setFilters((prev) => (prev.financialYear === defaultFY ? prev : { ...prev, financialYear: defaultFY }));
+    }
+  }, [bundle.settings]);
 
   const handleCopySql = async () => {
     try {
@@ -514,7 +532,7 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
                 <FinanceDashboardView
                   bundle={bundle}
                   filters={filters}
-                  onFiltersChange={setFilters}
+                  onFiltersChange={handleFiltersChange}
                   role={effectiveRole}
                 />
               )}

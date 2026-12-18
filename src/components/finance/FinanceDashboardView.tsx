@@ -12,7 +12,13 @@ import {
   Cell,
   Legend,
 } from 'recharts';
-import { FinanceBundle, getMonthNameFromDate } from '../../services/financeService';
+import {
+  collectAvailableFinancialYears,
+  FinanceBundle,
+  getIndianFinancialYear,
+  getMonthNameFromDate,
+  getMonthSequenceForFY,
+} from '../../services/financeService';
 import { FinanceFilters, FinanceRole } from '../../types/finance';
 import { formatINR } from '../../utils/financeExports';
 import { Filter, RotateCcw } from 'lucide-react';
@@ -24,32 +30,14 @@ interface Props {
   role: FinanceRole;
 }
 
-const FY_MONTHS = [
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-  'January',
-  'February',
-  'March',
-];
-
 const CHART_COLORS = ['#ea580c', '#0f172a', '#16a34a', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#db2777'];
 
 export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFiltersChange, role }) => {
   const isStaff = role === 'finance_admin' || role === 'financial_officer';
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const fyMonths = useMemo(() => getMonthSequenceForFY(fyStartMonth), [fyStartMonth]);
 
-  const availableFYs = useMemo(() => {
-    const s = new Set<string>(['2026-27', '2025-26', '2024-25']);
-    bundle.incomeTransactions.forEach((i) => i.financial_year && s.add(i.financial_year));
-    bundle.expenseTransactions.forEach((e) => e.financial_year && s.add(e.financial_year));
-    return Array.from(s).sort((a, b) => b.localeCompare(a));
-  }, [bundle]);
+  const availableFYs = useMemo(() => collectAvailableFinancialYears(bundle), [bundle]);
 
   const filteredIncome = useMemo(() => {
     return bundle.incomeTransactions.filter((i) => {
@@ -153,7 +141,7 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
   // 1. Monthly Income vs Expenditure
   const monthlySeries = useMemo(() => {
     const map = new Map<string, { month: string; income: number; expenditure: number }>();
-    FY_MONTHS.forEach((m) => map.set(m, { month: m.slice(0, 3), income: 0, expenditure: 0 }));
+    fyMonths.forEach((m) => map.set(m, { month: m.slice(0, 3), income: 0, expenditure: 0 }));
 
     filteredIncome.forEach((i) => {
       const mName = i.contribution_month || getMonthNameFromDate(i.transaction_date);
@@ -166,7 +154,7 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
       if (bucket) bucket.expenditure += e.amount_paid ?? e.amount_requested;
     });
     return Array.from(map.values());
-  }, [filteredIncome, filteredExpenses]);
+  }, [filteredIncome, filteredExpenses, fyMonths]);
 
   // 2. Fund-wise Distribution
   const fundDistribution = useMemo(
@@ -221,19 +209,19 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
     bundle.incomeTransactions
       .filter((i) => i.approval_status === 'posted')
       .forEach((i) => {
-        const y = i.financial_year || '2025-26';
+        const y = i.financial_year || getIndianFinancialYear(i.transaction_date, fyStartMonth);
         if (!map.has(y)) map.set(y, { year: y, income: 0, expenditure: 0 });
         map.get(y)!.income += i.amount;
       });
     bundle.expenseTransactions
       .filter((e) => e.status === 'paid')
       .forEach((e) => {
-        const y = e.financial_year || '2025-26';
+        const y = e.financial_year || getIndianFinancialYear(e.payment_date || e.expense_date, fyStartMonth);
         if (!map.has(y)) map.set(y, { year: y, income: 0, expenditure: 0 });
         map.get(y)!.expenditure += e.amount_paid ?? e.amount_requested;
       });
     return Array.from(map.values()).sort((a, b) => a.year.localeCompare(b.year));
-  }, [bundle.incomeTransactions, bundle.expenseTransactions]);
+  }, [bundle.incomeTransactions, bundle.expenseTransactions, fyStartMonth]);
 
   // 7. Cash vs Bank Balance
   const cashVsBankData = useMemo(
@@ -307,7 +295,7 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
             className="px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
           >
             <option value="All">All Months</option>
-            {FY_MONTHS.map((m) => (
+            {fyMonths.map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
@@ -385,7 +373,7 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
         {/* 1. Monthly Income vs Expenditure */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Monthly Income vs Expenditure</h3>
-          <p className="text-xs text-slate-500 mb-4">Indian Financial Year sequence (April – March)</p>
+          <p className="text-xs text-slate-500 mb-4">Financial Year sequence ({fyMonths[0]} – {fyMonths[11]})</p>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>

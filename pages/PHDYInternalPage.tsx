@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { LoggedInUser, Page } from '../App';
-import { PHDYFundTransaction, PHDYResolution, getCurrentFinancialYear } from '../types';
+import {
+  PHDYFundTransaction,
+  PHDYResolution,
+  getCurrentFinancialYear,
+  getFinancialYearForDate,
+  getLocalDateISO,
+} from '../types';
 import { INITIAL_PHDY_FUNDS, PHDY_INTERNAL_RESOLUTIONS, PHDY_INTERNAL_ASSETS } from '../PHDYFundsData';
 import {
   Wallet,
@@ -185,7 +191,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   const [resolutionForm, setResolutionForm] = useState({
     id: '',
     title: '',
-    resolution_date: new Date().toISOString().split('T')[0],
+    resolution_date: getLocalDateISO(),
     summary: '',
     passed_by: 'General Body & Executive Committee',
     status: 'Approved',
@@ -195,20 +201,23 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   const [resolutionError, setResolutionError] = useState('');
 
   // Add/Edit Transaction Form State
-  const [formState, setFormState] = useState({
-    date: new Date().toISOString().split('T')[0],
-    name: '',
-    type: 'Credit',
-    amount: '',
-    purpose: '',
-    category: 'Monthly Dues',
-    mode: 'UPI',
-    voucherNo: '',
-    resolutionId: '',
-    resolutionTitle: '',
-    financialYear: getCurrentFinancialYear(),
-    notes: '',
-    billLink: ''
+  const [formState, setFormState] = useState(() => {
+    const today = getLocalDateISO();
+    return {
+      date: today,
+      name: '',
+      type: 'Credit',
+      amount: '',
+      purpose: '',
+      category: 'Monthly Dues',
+      mode: 'UPI',
+      voucherNo: '',
+      resolutionId: '',
+      resolutionTitle: '',
+      financialYear: getFinancialYearForDate(today),
+      notes: '',
+      billLink: ''
+    };
   });
   const [formFile, setFormFile] = useState<File | null>(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
@@ -359,7 +368,10 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 voucherNo: row.voucher_no || '',
                 resolutionId: row.resolution_id || '',
                 resolutionTitle: row.resolution_title || '',
-                financialYear: row.financial_year || getCurrentFinancialYear(),
+                financialYear:
+                  row.transaction_date && /^\d{4}-\d{2}-\d{2}/.test(String(row.transaction_date))
+                    ? getFinancialYearForDate(row.transaction_date)
+                    : row.financial_year || getCurrentFinancialYear(),
                 notes: row.notes || '',
                 createdBy: row.created_by || '',
                 createdAt: row.created_at || '',
@@ -486,7 +498,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
       const payload = funds.map((f) => ({
         id: f.id,
-        transaction_date: f.date || new Date().toISOString().split('T')[0],
+        transaction_date: f.date || getLocalDateISO(),
         contributor_or_payee: f.name,
         type: (String(f.type || '').toLowerCase() === 'debit' ? 'Debit' : 'Credit') as 'Credit' | 'Debit',
         amount: Number(f.amount) || 0,
@@ -497,7 +509,10 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         voucher_no: f.voucherNo || f.id,
         resolution_id: f.resolutionId || '',
         resolution_title: f.resolutionTitle || '',
-        financial_year: f.financialYear || getCurrentFinancialYear(),
+        financial_year:
+          f.date && /^\d{4}-\d{2}-\d{2}/.test(String(f.date))
+            ? getFinancialYearForDate(f.date)
+            : f.financialYear || getCurrentFinancialYear(),
         notes: f.notes || ''
       }));
 
@@ -818,9 +833,13 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
     setFormSuccess('');
     setFormFile(null);
     if (editTxn) {
+      const editDate = editTxn.date || getLocalDateISO();
+      const derivedEditFY = /^\d{4}-\d{2}-\d{2}/.test(String(editDate))
+        ? getFinancialYearForDate(editDate)
+        : editTxn.financialYear || getCurrentFinancialYear();
       setEditingTxnId(editTxn.id);
       setFormState({
-        date: editTxn.date || new Date().toISOString().split('T')[0],
+        date: editDate,
         name: editTxn.name || '',
         type: editTxn.type === 'Debit' ? 'Debit' : 'Credit',
         amount: String(editTxn.amount ?? ''),
@@ -830,14 +849,15 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         voucherNo: editTxn.voucherNo || editTxn.id,
         resolutionId: editTxn.resolutionId || '',
         resolutionTitle: editTxn.resolutionTitle || '',
-        financialYear: editTxn.financialYear || getCurrentFinancialYear(),
+        financialYear: derivedEditFY,
         notes: editTxn.notes || '',
         billLink: editTxn.receiptUrl || ''
       });
     } else {
+      const today = prefill?.date || getLocalDateISO();
       setEditingTxnId(null);
       setFormState({
-        date: new Date().toISOString().split('T')[0],
+        date: today,
         name: '',
         type: 'Credit',
         amount: '',
@@ -847,7 +867,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         voucherNo: `VCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
         resolutionId: '',
         resolutionTitle: '',
-        financialYear: getCurrentFinancialYear(),
+        financialYear: getFinancialYearForDate(today),
         notes: '',
         billLink: '',
         ...prefill
@@ -892,6 +912,10 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       const resolvedTitle = formState.resolutionTitle.trim() || matchedRes?.title || '';
       const txnId = editingTxnId || `FND-${Date.now().toString().slice(-6)}`;
 
+      const derivedFY = /^\d{4}-\d{2}-\d{2}/.test(String(formState.date))
+        ? getFinancialYearForDate(formState.date)
+        : formState.financialYear || getCurrentFinancialYear();
+
       const newTxn: PHDYFundTransaction = {
         id: txnId,
         date: formState.date,
@@ -905,7 +929,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         voucherNo: formState.voucherNo.trim() || txnId,
         resolutionId: formState.resolutionId.trim(),
         resolutionTitle: resolvedTitle,
-        financialYear: formState.financialYear || getCurrentFinancialYear(),
+        financialYear: derivedFY,
         notes: formState.notes.trim(),
         createdBy: authUser?.email || loggedInUser?.email || 'admin'
       };
@@ -2429,14 +2453,25 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             <form onSubmit={handleAddTransactionSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Date
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                      Date
+                    </label>
+                    <span className="text-[10px] font-bold text-orange-700">
+                      FY {getFinancialYearForDate(formState.date)}
+                    </span>
+                  </div>
                   <input
                     type="date"
                     required
                     value={formState.date}
-                    onChange={(e) => setFormState({ ...formState, date: e.target.value })}
+                    onChange={(e) =>
+                      setFormState({
+                        ...formState,
+                        date: e.target.value,
+                        financialYear: getFinancialYearForDate(e.target.value),
+                      })
+                    }
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>

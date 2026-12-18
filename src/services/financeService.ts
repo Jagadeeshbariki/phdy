@@ -25,7 +25,15 @@ import {
   JournalLine,
   PaymentMode,
 } from '../types/finance';
-import { getCurrentFinancialYear } from '../../types';
+import {
+  getCurrentFinancialYear,
+  getFinancialYearForDate,
+  getLocalDateISO,
+  getMonthSequenceForFY,
+  getFinancialYearRangeLabel,
+} from '../../types';
+
+export { getLocalDateISO, getMonthSequenceForFY, getFinancialYearRangeLabel };
 
 export interface FinanceBundle {
   schemaReady: boolean;
@@ -53,15 +61,25 @@ export interface FinanceBundle {
   financeRoles: FinanceUserRoleRecord[];
 }
 
-export const getIndianFinancialYear = (dateStr?: string): string => {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return getCurrentFinancialYear();
-  const [yStr, mStr] = dateStr.split('-');
-  const y = parseInt(yStr, 10);
-  const m = parseInt(mStr, 10); // 1-12
-  if (m >= 4) {
-    return `${y}-${String(y + 1).slice(-2)}`;
-  }
-  return `${y - 1}-${String(y).slice(-2)}`;
+export const getIndianFinancialYear = (dateStr?: string | null, startMonth: number = 4): string => {
+  return getFinancialYearForDate(dateStr, startMonth);
+};
+
+export const collectAvailableFinancialYears = (bundle: FinanceBundle, extraYears: string[] = []): string[] => {
+  const startMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const s = new Set<string>(['2026-27', '2025-26', '2024-25', getCurrentFinancialYear(startMonth)]);
+  if (bundle.settings?.active_financial_year) s.add(bundle.settings.active_financial_year);
+  (bundle.settings?.closed_financial_years || []).forEach((fy) => fy && s.add(fy));
+  bundle.incomeTransactions.forEach((i) => i.financial_year && s.add(i.financial_year));
+  bundle.expenseTransactions.forEach((e) => e.financial_year && s.add(e.financial_year));
+  bundle.fundTransfers.forEach((t) => t.financial_year && s.add(t.financial_year));
+  bundle.fundAllocations.forEach((a) => a.financial_year && s.add(a.financial_year));
+  bundle.budgets.forEach((b) => b.financial_year && s.add(b.financial_year));
+  bundle.journalEntries.forEach((je) => je.financial_year && s.add(je.financial_year));
+  extraYears.forEach((y) => y && s.add(y));
+  return Array.from(s)
+    .filter(Boolean)
+    .sort((a, b) => b.localeCompare(a));
 };
 
 export const getMonthNameFromDate = (dateStr?: string): string => {
@@ -71,6 +89,30 @@ export const getMonthNameFromDate = (dateStr?: string): string => {
     if (!isNaN(d.getTime())) return d.toLocaleString('en-US', { month: 'long' });
   }
   return dateStr;
+};
+
+const isMissingRpcError = (err: any): boolean => {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    (msg.includes('function') && msg.includes('does not exist'))
+  );
+};
+
+export const formatFinanceError = (err: any, fallback = 'Operation failed.'): string => {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || err || fallback);
+  const lower = msg.toLowerCase();
+  if (code === '42501' || lower.includes('row-level security policy')) {
+    return 'Database permission error (RLS): Your Supabase project needs the updated Finance SQL policies. Go to Finance Settings -> Copy Updated Finance SQL and run scripts/phdy_finance_schema.sql in your Supabase SQL Editor.';
+  }
+  if (code === '23503' || lower.includes('foreign key constraint')) {
+    return 'Database profile sync required: Please run the updated scripts/phdy_finance_schema.sql in your Supabase SQL Editor and retry.';
+  }
+  return msg || fallback;
 };
 
 export const financeService = {
@@ -159,6 +201,18 @@ export const financeService = {
       supabase.from('finance_approval_limits').select('*').order('min_amount'),
     ]);
 
+    const queryErrors = [
+      fundsRes.error,
+      incomeRes.error,
+      expenseRes.error,
+      incCatRes.error,
+      expCatRes.error,
+      projRes.error,
+    ].filter(Boolean);
+    if (queryErrors.length > 0) {
+      console.warn('[Finance loadAll] Query notices:', queryErrors.map((e: any) => e.message));
+    }
+
     // Privileged staff & admin queries (protected by RLS too)
     let donors: Donor[] = [];
     let bankAccounts: BankAccount[] = [];
@@ -169,18 +223,53 @@ export const financeService = {
     let financeRoles: FinanceUserRoleRecord[] = [];
 
     if (isStaff) {
-      const [donorsRes, banksRes, appRes, jeRes, jlRes, reconRes] = await Promise.all([
+      const [donorsRes, banksRes, appRes, jeRes, jlRes, reconRes, rolesRes, profRes] = await Promise.all([
         supabase.from('donors').select('*').order('full_name'),
         supabase.from('bank_accounts').select('*').order('account_label'),
         supabase.from('finance_approvals').select('*').order('created_at', { ascending: false }),
         supabase.from('journal_entries').select('*').order('entry_date', { ascending: false }).order('posted_at', { ascending: false }),
         supabase.from('journal_lines').select('*').order('line_order'),
         supabase.from('bank_reconciliations').select('*').order('statement_date', { ascending: false }),
+        supabase.from('finance_user_roles').select('*').order('assigned_at', { ascending: false }),
+        supabase.from('profiles').select('id, full_name, email, is_admin, status'),
       ]);
+      if (donorsRes.error) console.warn('[Finance donors notice]:', donorsRes.error.message);
+      if (banksRes.error) console.warn('[Finance bank_accounts notice]:', banksRes.error.message);
       donors = (donorsRes.data || []) as Donor[];
       bankAccounts = (banksRes.data || []) as BankAccount[];
       approvals = (appRes.data || []) as FinanceApprovalRecord[];
       bankReconciliations = (reconRes.data || []) as BankReconciliationRow[];
+
+      const profMap = new Map<string, any>();
+      (profRes.data || []).forEach((p: any) => profMap.set(p.id, p));
+
+      const seenRoleUserIds = new Set<string>();
+      financeRoles = (rolesRes.data || []).map((r: any) => {
+        seenRoleUserIds.add(r.user_id);
+        const p = profMap.get(r.user_id);
+        return {
+          ...r,
+          full_name: p?.full_name || '',
+          email: p?.email || '',
+        };
+      });
+
+      // Ensure portal admins & designated admins appear as active Financial Approval Authorities
+      (profRes.data || []).forEach((p: any) => {
+        const em = String(p.email || '').toLowerCase().trim();
+        const isDesignated = em === 'vyomanautjagadeesh@gmail.com' || em === 'admin@phdy.org';
+        if ((p.is_admin || isDesignated) && p.status !== 'blocked' && !seenRoleUserIds.has(p.id)) {
+          financeRoles.push({
+            id: `admin-${p.id}`,
+            user_id: p.id,
+            role: 'finance_admin',
+            is_active: true,
+            assigned_at: '',
+            full_name: p.full_name || em.split('@')[0] || 'Administrator',
+            email: em,
+          });
+        }
+      });
 
       const coaMap = new Map<string, ChartOfAccount>();
       (coaRes.data || []).forEach((c: any) => coaMap.set(c.id, c));
@@ -204,29 +293,23 @@ export const financeService = {
         linesByJe.set(l.journal_entry_id, arr);
       });
 
+      const fyStartMonthForJe = Number(settingsRes.data?.financial_year_start_month) || 4;
       journalEntries = (jeRes.data || []).map((je: any) => ({
         ...je,
+        financial_year: /^\d{4}-\d{2}-\d{2}/.test(String(je.entry_date || ''))
+          ? getIndianFinancialYear(je.entry_date, fyStartMonthForJe)
+          : je.financial_year,
         lines: linesByJe.get(je.id) || [],
       }));
     }
 
     if (isAdmin) {
-      const [auditRes, rolesRes, profRes] = await Promise.all([
-        supabase.from('finance_audit_logs').select('*').order('created_at', { ascending: false }).limit(250),
-        supabase.from('finance_user_roles').select('*').order('assigned_at', { ascending: false }),
-        supabase.from('profiles').select('id, full_name, email, is_admin, status'),
-      ]);
-      auditLogs = (auditRes.data || []) as FinanceAuditLog[];
-      const profMap = new Map<string, any>();
-      (profRes.data || []).forEach((p: any) => profMap.set(p.id, p));
-      financeRoles = (rolesRes.data || []).map((r: any) => {
-        const p = profMap.get(r.user_id);
-        return {
-          ...r,
-          full_name: p?.full_name || '',
-          email: p?.email || '',
-        };
-      });
+      const { data: auditData } = await supabase
+        .from('finance_audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(250);
+      auditLogs = (auditData || []) as FinanceAuditLog[];
     }
 
     // Lookup maps for enriched display
@@ -276,22 +359,41 @@ export const financeService = {
       remaining_budget: Number(p.remaining_budget) || 0,
     }));
 
-    const incomeTransactions: IncomeTransaction[] = (incomeRes.data || []).map((i: any) => ({
-      ...i,
-      amount: Number(i.amount) || 0,
-      fund_name: fundMap.get(i.fund_id),
-      income_category_name: i.income_category_id ? incCatMap.get(i.income_category_id) : undefined,
-      project_name: i.project_id ? projMap.get(i.project_id) : undefined,
-    }));
+    const fyStartMonth = Number(settingsRes.data?.financial_year_start_month) || 4;
 
-    const expenseTransactions: ExpenseTransaction[] = (expenseRes.data || []).map((e: any) => ({
-      ...e,
-      amount_requested: Number(e.amount_requested) || 0,
-      amount_paid: e.amount_paid != null ? Number(e.amount_paid) : null,
-      fund_name: fundMap.get(e.fund_id),
-      expense_category_name: expCatMap.get(e.expense_category_id),
-      project_name: e.project_id ? projMap.get(e.project_id) : undefined,
-    }));
+    const incomeTransactions: IncomeTransaction[] = (incomeRes.data || []).map((i: any) => {
+      const hasValidDate = /^\d{4}-\d{2}-\d{2}/.test(String(i.transaction_date || ''));
+      // Derive financial_year strictly from Date Received (transaction_date) for all dated records
+      const derivedFY =
+        hasValidDate && (!i.legacy_tx_id || !i.contribution_month)
+          ? getIndianFinancialYear(i.transaction_date, fyStartMonth)
+          : i.financial_year || getIndianFinancialYear(i.transaction_date, fyStartMonth);
+      return {
+        ...i,
+        financial_year: derivedFY,
+        amount: Number(i.amount) || 0,
+        fund_name: fundMap.get(i.fund_id),
+        income_category_name: i.income_category_id ? incCatMap.get(i.income_category_id) : undefined,
+        project_name: i.project_id ? projMap.get(i.project_id) : undefined,
+      };
+    });
+
+    const expenseTransactions: ExpenseTransaction[] = (expenseRes.data || []).map((e: any) => {
+      const effectiveDate = e.status === 'paid' && e.payment_date ? e.payment_date : e.expense_date;
+      const hasValidDate = /^\d{4}-\d{2}-\d{2}/.test(String(effectiveDate || ''));
+      const derivedFY = hasValidDate
+        ? getIndianFinancialYear(effectiveDate, fyStartMonth)
+        : e.financial_year || getCurrentFinancialYear(fyStartMonth);
+      return {
+        ...e,
+        financial_year: derivedFY,
+        amount_requested: Number(e.amount_requested) || 0,
+        amount_paid: e.amount_paid != null ? Number(e.amount_paid) : null,
+        fund_name: fundMap.get(e.fund_id),
+        expense_category_name: expCatMap.get(e.expense_category_id),
+        project_name: e.project_id ? projMap.get(e.project_id) : undefined,
+      };
+    });
 
     const fundAllocations: FundAllocation[] = (allocRes.data || []).map((a: any) => ({
       ...a,
@@ -300,12 +402,18 @@ export const financeService = {
       project_name: a.project_id ? projMap.get(a.project_id) : undefined,
     }));
 
-    const fundTransfers: FundTransfer[] = (transfersRes.data || []).map((t: any) => ({
-      ...t,
-      amount: Number(t.amount) || 0,
-      from_fund_name: fundMap.get(t.from_fund_id),
-      to_fund_name: fundMap.get(t.to_fund_id),
-    }));
+    const fundTransfers: FundTransfer[] = (transfersRes.data || []).map((t: any) => {
+      const hasValidDate = /^\d{4}-\d{2}-\d{2}/.test(String(t.transfer_date || ''));
+      return {
+        ...t,
+        financial_year: hasValidDate
+          ? getIndianFinancialYear(t.transfer_date, fyStartMonth)
+          : t.financial_year,
+        amount: Number(t.amount) || 0,
+        from_fund_name: fundMap.get(t.from_fund_id),
+        to_fund_name: fundMap.get(t.to_fund_id),
+      };
+    });
 
     return {
       schemaReady: true,
@@ -455,8 +563,55 @@ export const financeService = {
     submitImmediately?: boolean;
     userId: string;
     attachmentFile?: File | null;
+    fyStartMonth?: number;
   }): Promise<IncomeTransaction> {
     const cleanRef = params.payment_reference?.trim() || '';
+
+    // 1. Prefer atomic SECURITY DEFINER RPC (handles profile check, donor creation, receipt, approval queue & audit)
+    const { data: rpcRow, error: rpcErr } = await supabase.rpc('finance_create_income_entry', {
+      p_transaction_date: params.transaction_date,
+      p_fund_id: params.fund_id,
+      p_payer_display_name: params.payer_display_name.trim(),
+      p_amount: params.amount,
+      p_payment_mode: params.payment_mode,
+      p_purpose: params.purpose.trim(),
+      p_income_category_id: params.income_category_id || null,
+      p_project_id: params.project_id || null,
+      p_member_id: params.member_id || null,
+      p_donor_type: params.donor_type || (params.is_member_contribution ? 'member' : 'individual'),
+      p_donor_phone: params.donor_phone?.trim() || null,
+      p_donor_email: params.donor_email?.trim() || null,
+      p_donor_org: params.donor_org?.trim() || null,
+      p_is_member_contribution: params.is_member_contribution,
+      p_contribution_month: params.contribution_month || null,
+      p_payment_reference: cleanRef || null,
+      p_deposit_bank_account_id: params.deposit_bank_account_id || null,
+      p_description: params.description?.trim() || null,
+      p_is_published: Boolean(params.is_published),
+      p_submit_immediately: params.submitImmediately !== false,
+    });
+
+    if (!rpcErr && rpcRow) {
+      const created = rpcRow as IncomeTransaction;
+      if (params.attachmentFile) {
+        await this.uploadPrivateAttachment({
+          file: params.attachmentFile,
+          entityType: 'income',
+          entityId: created.id,
+          documentKind: 'receipt',
+          isPublished: Boolean(params.is_published),
+          isConfidential: false,
+          userId: params.userId,
+        });
+      }
+      return created;
+    }
+
+    if (rpcErr && !isMissingRpcError(rpcErr)) {
+      throw new Error(formatFinanceError(rpcErr, 'Failed to save income record.'));
+    }
+
+    // 2. Direct table fallback if RPC isn't deployed yet
     if (cleanRef) {
       const { data: dup } = await supabase
         .from('income_transactions')
@@ -469,13 +624,13 @@ export const financeService = {
       }
     }
 
-    const finYear = getIndianFinancialYear(params.transaction_date);
+    const finYear = getIndianFinancialYear(params.transaction_date, params.fyStartMonth || 4);
     const receiptNo = await this.nextNumber('income', finYear);
 
     // Create / reuse donor record when appropriate
     let donorId: string | null = null;
     if (!params.is_member_contribution || params.donor_phone || params.donor_email) {
-      const { data: dData } = await supabase
+      const { data: dData, error: donorErr } = await supabase
         .from('donors')
         .insert([
           {
@@ -491,6 +646,9 @@ export const financeService = {
         ])
         .select('id')
         .single();
+      if (donorErr) {
+        throw new Error(formatFinanceError(donorErr, 'Unable to register donor record.'));
+      }
       donorId = dData?.id || null;
     }
 
@@ -524,9 +682,11 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) {
+      throw new Error(formatFinanceError(error, 'Failed to save income record.'));
+    }
 
-    await supabase.from('finance_approvals').insert([
+    const { error: appErr } = await supabase.from('finance_approvals').insert([
       {
         entity_type: 'income',
         entity_id: data.id,
@@ -536,6 +696,9 @@ export const financeService = {
         remarks: `Income entry ${receiptNo} logged`,
       },
     ]);
+    if (appErr) {
+      console.warn('[finance_approvals insert notice]:', appErr.message);
+    }
 
     if (params.attachmentFile) {
       await this.uploadPrivateAttachment({
@@ -558,7 +721,7 @@ export const financeService = {
       p_action: action,
       p_remarks: remarks || null,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Income approval failed.'));
     return data;
   },
 
@@ -579,8 +742,60 @@ export const financeService = {
     userId: string;
     billFile?: File | null;
     extraFiles?: File[];
+    fyStartMonth?: number;
   }): Promise<ExpenseTransaction> {
-    const finYear = getIndianFinancialYear(params.expense_date);
+    // 1. Prefer atomic SECURITY DEFINER RPC
+    const { data: rpcRow, error: rpcErr } = await supabase.rpc('finance_create_expense_request', {
+      p_expense_date: params.expense_date,
+      p_fund_id: params.fund_id,
+      p_expense_category_id: params.expense_category_id,
+      p_vendor_name: params.vendor_name.trim(),
+      p_purpose: params.purpose.trim(),
+      p_amount_requested: params.amount_requested,
+      p_project_id: params.project_id || null,
+      p_resolution_id: params.resolution_id || null,
+      p_description: params.description?.trim() || null,
+      p_payment_mode: params.payment_mode || 'UPI',
+      p_bill_number: params.bill_number?.trim() || null,
+      p_is_published: Boolean(params.is_published),
+      p_submit_now: params.submitNow,
+    });
+
+    if (!rpcErr && rpcRow) {
+      const created = rpcRow as ExpenseTransaction;
+      if (params.billFile) {
+        await this.uploadPrivateAttachment({
+          file: params.billFile,
+          entityType: 'expense',
+          entityId: created.id,
+          documentKind: 'bill',
+          isPublished: Boolean(params.is_published),
+          isConfidential: false,
+          userId: params.userId,
+        });
+      }
+      if (params.extraFiles && params.extraFiles.length > 0) {
+        for (const f of params.extraFiles) {
+          await this.uploadPrivateAttachment({
+            file: f,
+            entityType: 'expense',
+            entityId: created.id,
+            documentKind: 'photo',
+            isPublished: Boolean(params.is_published),
+            isConfidential: false,
+            userId: params.userId,
+          });
+        }
+      }
+      return created;
+    }
+
+    if (rpcErr && !isMissingRpcError(rpcErr)) {
+      throw new Error(formatFinanceError(rpcErr, 'Failed to save expenditure request.'));
+    }
+
+    // 2. Fallback direct insert
+    const finYear = getIndianFinancialYear(params.expense_date, params.fyStartMonth || 4);
     const expNo = await this.nextNumber('expense', finYear);
 
     const { data, error } = await supabase
@@ -607,10 +822,10 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to save expenditure request.'));
 
     if (params.submitNow) {
-      await supabase.from('finance_approvals').insert([
+      const { error: appErr } = await supabase.from('finance_approvals').insert([
         {
           entity_type: 'expense',
           entity_id: data.id,
@@ -620,6 +835,9 @@ export const financeService = {
           remarks: `Submitted expenditure request ${expNo}`,
         },
       ]);
+      if (appErr) {
+        console.warn('[finance_approvals insert notice]:', appErr.message);
+      }
     }
 
     if (params.billFile) {
@@ -671,7 +889,7 @@ export const financeService = {
       p_payment_date: params.payment_date || null,
       p_amount_paid: params.amount_paid ?? null,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Expenditure workflow action failed.'));
     return data;
   },
 
@@ -704,7 +922,7 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to create fund.'));
     return data;
   },
 
@@ -732,7 +950,7 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to record fund allocation.'));
     return data;
   },
 
@@ -743,8 +961,9 @@ export const financeService = {
     transfer_date: string;
     reason: string;
     userId: string;
+    fyStartMonth?: number;
   }) {
-    const finYear = getIndianFinancialYear(params.transfer_date);
+    const finYear = getIndianFinancialYear(params.transfer_date, params.fyStartMonth || 4);
     const trfNo = await this.nextNumber('transfer', finYear);
     const { data, error } = await supabase
       .from('fund_transfers')
@@ -763,7 +982,7 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to submit fund transfer.'));
     return data;
   },
 
@@ -773,7 +992,7 @@ export const financeService = {
       p_action: action,
       p_remarks: remarks || null,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to process fund transfer.'));
     return data;
   },
 
@@ -807,7 +1026,7 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (bErr) throw bErr;
+    if (bErr) throw new Error(formatFinanceError(bErr, 'Failed to create budget.'));
 
     if (params.items.length > 0) {
       const { error: iErr } = await supabase.from('budget_items').insert(
@@ -819,7 +1038,7 @@ export const financeService = {
           notes: item.notes || null,
         }))
       );
-      if (iErr) throw iErr;
+      if (iErr) throw new Error(formatFinanceError(iErr, 'Failed to save budget line items.'));
     }
     return b;
   },
@@ -854,7 +1073,7 @@ export const financeService = {
       ])
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to create project.'));
     return data;
   },
 
@@ -863,7 +1082,7 @@ export const financeService = {
     if (status === 'completed') patch.actual_completion_date = new Date().toISOString().slice(0, 10);
     if (completionReportUrl !== undefined) patch.completion_report_url = completionReportUrl;
     const { error } = await supabase.from('finance_projects').update(patch).eq('id', projectId);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to update project status.'));
   },
 
   async reverseJournalEntry(entryId: string, reason: string) {
@@ -871,7 +1090,7 @@ export const financeService = {
       p_entry_id: entryId,
       p_reason: reason,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to reverse journal entry.'));
     return data;
   },
 
@@ -897,7 +1116,7 @@ export const financeService = {
       p_fund_id: params.fund_id || null,
       p_project_id: params.project_id || null,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to post journal entry.'));
     return data;
   },
 
@@ -905,7 +1124,7 @@ export const financeService = {
     const { data, error } = await supabase.rpc('finance_close_financial_year', {
       p_financial_year: financialYear,
     });
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to close financial year.'));
     return data;
   },
 
@@ -977,7 +1196,7 @@ export const financeService = {
     });
 
     const { error } = await supabase.from('bank_reconciliations').insert(toInsert);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to import bank statement rows.'));
     return toInsert.length;
   },
 
@@ -1000,7 +1219,7 @@ export const financeService = {
         reconciled_at: new Date().toISOString(),
       })
       .eq('id', params.id);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to update reconciliation row.'));
   },
 
   async updateSettings(id: string, patch: Partial<FinanceSettings>, userId: string) {
@@ -1008,7 +1227,7 @@ export const financeService = {
       .from('finance_settings')
       .update({ ...patch, updated_by: userId, updated_at: new Date().toISOString() })
       .eq('id', id);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to update finance settings.'));
   },
 
   async addCategory(kind: 'income' | 'expense', name: string) {
@@ -1019,7 +1238,7 @@ export const financeService = {
       .slice(0, 14)}-${Math.floor(10 + Math.random() * 89)}`;
     const table = kind === 'income' ? 'income_categories' : 'expense_categories';
     const { error } = await supabase.from(table).insert([{ name: name.trim(), code, is_system: false }]);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to add category.'));
   },
 
   async assignFinanceRole(targetUserId: string, role: FinanceRole, assignedBy: string) {
@@ -1035,12 +1254,23 @@ export const financeService = {
         },
         { onConflict: 'user_id' }
       );
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Failed to assign finance role.'));
   },
 
   async togglePublishedTransaction(kind: 'income' | 'expense', id: string, isPublished: boolean) {
+    const { error: rpcErr } = await supabase.rpc('finance_toggle_publish', {
+      p_kind: kind,
+      p_id: id,
+      p_published: isPublished,
+    });
+    if (!rpcErr) return;
+
+    if (!isMissingRpcError(rpcErr)) {
+      throw new Error(formatFinanceError(rpcErr, 'Unable to update visibility.'));
+    }
+
     const table = kind === 'income' ? 'income_transactions' : 'expense_transactions';
     const { error } = await supabase.from(table).update({ is_published: isPublished }).eq('id', id);
-    if (error) throw error;
+    if (error) throw new Error(formatFinanceError(error, 'Unable to update visibility.'));
   },
 };

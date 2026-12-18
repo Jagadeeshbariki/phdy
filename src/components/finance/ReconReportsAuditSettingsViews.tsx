@@ -1,5 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { FinanceBundle, financeService, getMonthNameFromDate } from '../../services/financeService';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collectAvailableFinancialYears,
+  FinanceBundle,
+  financeService,
+  getFinancialYearRangeLabel,
+  getMonthNameFromDate,
+  getMonthSequenceForFY,
+} from '../../services/financeService';
+import { getCurrentFinancialYear } from '../../../types';
 import { BankReconciliationRow, FinanceRole } from '../../types/finance';
 import {
   downloadFinancialReportExcel,
@@ -18,8 +26,11 @@ import {
   Shield,
   Settings as SettingsIcon,
   Plus,
+  Copy,
+  Check,
+  Database,
 } from 'lucide-react';
-import { supabase } from '../../../lib/supabaseClient';
+import { adminUsersService } from '../../../lib/supabaseClient';
 
 interface ReconViewProps {
   bundle: FinanceBundle;
@@ -227,7 +238,21 @@ interface FinancialReportsViewProps {
 export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({ bundle, role }) => {
   const isAdmin = role === 'finance_admin';
   const isStaff = role === 'finance_admin' || role === 'financial_officer';
-  const [selectedFY, setSelectedFY] = useState<string>(bundle.settings?.active_financial_year || '2026-27');
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const defaultActiveFY = bundle.settings?.active_financial_year || getCurrentFinancialYear(fyStartMonth);
+  const [selectedFY, setSelectedFY] = useState<string>(defaultActiveFY);
+  const hasManualFYRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasManualFYRef.current) {
+      setSelectedFY(defaultActiveFY);
+    }
+  }, [defaultActiveFY]);
+
+  const availableFYs = useMemo(
+    () => collectAvailableFinancialYears(bundle, selectedFY === 'All' ? [] : [selectedFY]),
+    [bundle, selectedFY]
+  );
 
   const exportReport = (reportId: string, format: 'pdf' | 'xlsx') => {
     const fyInc = bundle.incomeTransactions.filter(
@@ -246,7 +271,7 @@ export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({ bund
       case 'monthly': {
         title = `Monthly Income & Expenditure (${selectedFY})`;
         columns = ['Month', 'Income', 'Expenditure', 'Net Surplus / Deficit'];
-        const months = ['April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February', 'March'];
+        const months = getMonthSequenceForFY(fyStartMonth);
         rows = months.map((m) => {
           const inc = fyInc
             .filter((i) => (i.contribution_month || getMonthNameFromDate(i.transaction_date)).toLowerCase() === m.toLowerCase())
@@ -451,12 +476,17 @@ export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({ bund
 
         <select
           value={selectedFY}
-          onChange={(e) => setSelectedFY(e.target.value)}
+          onChange={(e) => {
+            hasManualFYRef.current = true;
+            setSelectedFY(e.target.value);
+          }}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
         >
-          <option value="2026-27">FY 2026-27</option>
-          <option value="2025-26">FY 2025-26</option>
-          <option value="2024-25">FY 2024-25</option>
+          {availableFYs.map((fy) => (
+            <option key={fy} value={fy}>
+              FY {fy}
+            </option>
+          ))}
           <option value="All">All Financial Years</option>
         </select>
       </div>
@@ -580,7 +610,10 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
   onToast,
 }) => {
   const s = bundle.settings;
-  const [activeFY, setActiveFY] = useState(s?.active_financial_year || '2026-27');
+  const [activeFY, setActiveFY] = useState(
+    s?.active_financial_year || getCurrentFinancialYear(Number(s?.financial_year_start_month) || 4)
+  );
+  const [fyStartMonth, setFyStartMonth] = useState(String(s?.financial_year_start_month ?? 4));
   const [policy, setPolicy] = useState<'voluntary' | 'fixed_optional_waiver' | 'mandatory'>(
     s?.contribution_policy || 'voluntary'
   );
@@ -592,21 +625,53 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
   const [threshold, setThreshold] = useState(String(s?.second_approver_threshold ?? 25000));
   const [savingSettings, setSavingSettings] = useState(false);
 
+  useEffect(() => {
+    if (!s) return;
+    setActiveFY(s.active_financial_year || getCurrentFinancialYear(Number(s.financial_year_start_month) || 4));
+    setFyStartMonth(String(s.financial_year_start_month ?? 4));
+    setPolicy(s.contribution_policy || 'voluntary');
+    setMonthlyAmt(String(s.default_monthly_contribution ?? 100));
+    setFreq(s.contribution_frequency || 'monthly');
+    setDualEnabled(s.enable_dual_approver ?? true);
+    setThreshold(String(s.second_approver_threshold ?? 25000));
+  }, [s]);
+
   const [newIncCat, setNewIncCat] = useState('');
   const [newExpCat, setNewExpCat] = useState('');
 
-  const [profiles, setProfiles] = useState<Array<{ id: string; full_name: string; email: string }>>([]);
+  const [profiles, setProfiles] = useState<Array<{ id: string; full_name: string; email: string; membershipNumber?: string }>>([]);
   const [selectedProfileId, setSelectedProfileId] = useState('');
   const [assignRole, setAssignRole] = useState<FinanceRole>('financial_officer');
+  const [copiedSql, setCopiedSql] = useState(false);
+
+  const handleCopyFinanceSql = async () => {
+    try {
+      const res = await fetch('/api/finance-schema-sql');
+      if (!res.ok) throw new Error('Unable to load Finance SQL schema.');
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      setCopiedSql(true);
+      onToast('Copied updated Finance SQL schema. Paste and run it in Supabase SQL Editor.');
+      setTimeout(() => setCopiedSql(false), 3000);
+    } catch (err: any) {
+      onToast(err?.message || 'Failed to copy Finance SQL.', true);
+    }
+  };
 
   React.useEffect(() => {
-    supabase
-      .from('profiles')
-      .select('id, full_name, email')
-      .order('full_name')
-      .then(({ data }) => {
-        if (data) setProfiles(data as any);
-      });
+    adminUsersService
+      .getAllUsers()
+      .then((users) => {
+        setProfiles(
+          users.map((u: any) => ({
+            id: u.id,
+            full_name: u.name || u.email,
+            email: u.email,
+            membershipNumber: u.membershipNumber || '',
+          }))
+        );
+      })
+      .catch(() => {});
   }, []);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -618,6 +683,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
         s.id,
         {
           active_financial_year: activeFY.trim(),
+          financial_year_start_month: Number(fyStartMonth) || 4,
           contribution_policy: policy,
           default_monthly_contribution: Number(monthlyAmt) || 0,
           contribution_frequency: freq,
@@ -689,6 +755,33 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
               onChange={(e) => setActiveFY(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Cycle: {getFinancialYearRangeLabel(activeFY, Number(fyStartMonth) || 4)}
+            </p>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Financial Year Start Month</label>
+            <select
+              value={fyStartMonth}
+              onChange={(e) => setFyStartMonth(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="4">April (Indian FY: Apr – Mar)</option>
+              <option value="1">January (Calendar Year: Jan – Dec)</option>
+              <option value="2">February (Feb – Jan)</option>
+              <option value="3">March (Mar – Feb)</option>
+              <option value="5">May (May – Apr)</option>
+              <option value="6">June (Jun – May)</option>
+              <option value="7">July (Jul – Jun)</option>
+              <option value="8">August (Aug – Jul)</option>
+              <option value="9">September (Sep – Aug)</option>
+              <option value="10">October (Oct – Sep)</option>
+              <option value="11">November (Nov – Oct)</option>
+              <option value="12">December (Dec – Nov)</option>
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Used to auto-compute Financial Year from Date Received &amp; Payment Date.
+            </p>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700">Contribution Policy</label>
@@ -761,7 +854,21 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
       <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
           <Shield className="h-4 w-4 text-orange-600" />
-          <h3 className="text-sm font-bold text-slate-900">Assign Finance Officers & Roles</h3>
+          <h3 className="text-sm font-bold text-slate-900">Assign Financial Approval Authorities &amp; Officers</h3>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <div>
+            <span className="font-bold text-orange-700">Financial Approval Authority (Finance Admin):</span>{' '}
+            <span className="text-slate-600">Approves, returns, or rejects income, expenses &amp; transfers; cannot self-approve.</span>
+          </div>
+          <div>
+            <span className="font-bold text-emerald-700">Financial Officer / Treasurer (Maker):</span>{' '}
+            <span className="text-slate-600">Records donations, submits expenses, records approved payments &amp; reconciles bank rows.</span>
+          </div>
+          <div>
+            <span className="font-bold text-slate-700">Member Viewer:</span>{' '}
+            <span className="text-slate-600">Read-only access to published transparency dashboards &amp; personal receipts.</span>
+          </div>
         </div>
         <form onSubmit={handleAssignRole} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <select
@@ -770,10 +877,10 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
             onChange={(e) => setSelectedProfileId(e.target.value)}
             className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
           >
-            <option value="">Select Registered User...</option>
+            <option value="">Select Approved Member / Admin ({profiles.length})...</option>
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.full_name || p.email} ({p.email})
+                {p.full_name || p.email} {p.membershipNumber ? `(${p.membershipNumber}) ` : ''}— {p.email}
               </option>
             ))}
           </select>
@@ -782,15 +889,15 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
             onChange={(e) => setAssignRole(e.target.value as FinanceRole)}
             className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
           >
-            <option value="financial_officer">Financial Officer</option>
-            <option value="finance_admin">Finance Admin</option>
-            <option value="member_viewer">General Member (Transparency View)</option>
+            <option value="financial_officer">Financial Officer / Treasurer (Maker)</option>
+            <option value="finance_admin">Financial Approval Authority (Finance Admin)</option>
+            <option value="member_viewer">Member Viewer (Transparency Read-Only)</option>
           </select>
           <button
             type="submit"
             className="rounded-lg bg-slate-900 px-4 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-slate-800"
           >
-            Assign Role
+            Assign Finance Role
           </button>
         </form>
 
@@ -808,8 +915,12 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
                 <tr key={r.id}>
                   <td className="px-3 py-2 font-medium text-slate-900">{r.full_name || 'Member'}</td>
                   <td className="px-3 py-2 text-slate-600">{r.email || r.user_id}</td>
-                  <td className="px-3 py-2 uppercase font-semibold text-orange-700">
-                    {r.role.replace('_', ' ')}
+                  <td className="px-3 py-2 font-semibold text-orange-700">
+                    {r.role === 'finance_admin'
+                      ? 'Financial Approval Authority (Finance Admin)'
+                      : r.role === 'financial_officer'
+                      ? 'Financial Officer / Treasurer'
+                      : 'Member Viewer'}
                   </td>
                 </tr>
               ))}
@@ -871,6 +982,27 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Database Schema & RLS Sync */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 text-orange-600" />
+            <h3 className="text-sm font-bold text-slate-900">Database Schema &amp; RLS Sync</h3>
+          </div>
+          <p className="text-xs text-slate-600">
+            Keep your Supabase database functions, atomic ledger RPCs, and Row-Level Security policies up to date by running the latest migration SQL in your Supabase SQL Editor.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopyFinanceSql}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2 min-h-[42px] text-xs font-semibold text-white whitespace-nowrap shrink-0"
+        >
+          {copiedSql ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+          <span>{copiedSql ? 'Copied Finance SQL' : 'Copy Updated Finance SQL'}</span>
+        </button>
       </div>
     </div>
   );

@@ -40,26 +40,91 @@ export interface SocialMedia {
   icon: string;
 }
 
-export function getCurrentFinancialYear(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth(); // 0-indexed, April is 3
-  if (month >= 3) {
-    return `${year}-${(year + 1).toString().slice(-2)}`;
-  } else {
-    return `${year - 1}-${year.toString().slice(-2)}`;
-  }
+export function getLocalDateISO(d: Date = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-export function getFinancialYearsList(startYear: number = 2024): string[] {
-  const currentFY = getCurrentFinancialYear();
+export function getFinancialYearForDate(dateStr?: string | null, startMonth: number = 4): string {
+  const normalizedStart = Math.min(12, Math.max(1, Number(startMonth) || 4));
+  if (dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr.trim())) {
+    const [yStr, mStr] = dateStr.trim().slice(0, 10).split('-');
+    const y = parseInt(yStr, 10);
+    const m = parseInt(mStr, 10); // 1-12
+    if (!Number.isNaN(y) && !Number.isNaN(m) && m >= 1 && m <= 12) {
+      if (normalizedStart === 1) {
+        return `${y}`;
+      }
+      if (m >= normalizedStart) {
+        return `${y}-${String(y + 1).slice(-2)}`;
+      }
+      return `${y - 1}-${String(y).slice(-2)}`;
+    }
+  }
+  return getCurrentFinancialYear(normalizedStart);
+}
+
+export function getCurrentFinancialYear(startMonth: number = 4): string {
+  const normalizedStart = Math.min(12, Math.max(1, Number(startMonth) || 4));
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // 1-12
+  if (normalizedStart === 1) {
+    return `${year}`;
+  }
+  if (month >= normalizedStart) {
+    return `${year}-${(year + 1).toString().slice(-2)}`;
+  }
+  return `${year - 1}-${year.toString().slice(-2)}`;
+}
+
+export function getMonthSequenceForFY(startMonth: number = 4): string[] {
+  const ALL_MONTHS = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  const idx = Math.min(12, Math.max(1, Number(startMonth) || 4)) - 1;
+  return [...ALL_MONTHS.slice(idx), ...ALL_MONTHS.slice(0, idx)];
+}
+
+export function getFinancialYearRangeLabel(fy: string, startMonth: number = 4): string {
+  const normalizedStart = Math.min(12, Math.max(1, Number(startMonth) || 4));
+  const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const startYear = parseInt(String(fy || '').split('-')[0], 10);
+  if (Number.isNaN(startYear)) return '';
+  if (normalizedStart === 1) {
+    return `Jan ${startYear} – Dec ${startYear}`;
+  }
+  const endMonthIdx = (normalizedStart - 2 + 12) % 12;
+  const endYear = normalizedStart === 1 ? startYear : startYear + 1;
+  return `${SHORT_MONTHS[normalizedStart - 1]} ${startYear} – ${SHORT_MONTHS[endMonthIdx]} ${endYear}`;
+}
+
+export function getFinancialYearsList(startYear: number = 2024, startMonth: number = 4): string[] {
+  const currentFY = getCurrentFinancialYear(startMonth);
   const [currentStartYearStr] = currentFY.split('-');
   const currentStartYear = parseInt(currentStartYearStr, 10);
-  
+  const normalizedStart = Math.min(12, Math.max(1, Number(startMonth) || 4));
+
   const years: string[] = [];
-  // Only include years up to the current financial year
   for (let y = startYear; y <= currentStartYear; y++) {
-    years.push(`${y}-${(y + 1).toString().slice(-2)}`);
+    if (normalizedStart === 1) {
+      years.push(`${y}`);
+    } else {
+      years.push(`${y}-${(y + 1).toString().slice(-2)}`);
+    }
   }
   return years;
 }

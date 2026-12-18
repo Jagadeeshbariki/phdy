@@ -1,5 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { FinanceBundle, financeService } from '../../services/financeService';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collectAvailableFinancialYears,
+  FinanceBundle,
+  financeService,
+  getLocalDateISO,
+} from '../../services/financeService';
+import { getCurrentFinancialYear } from '../../../types';
 import { Budget, FinanceProject, FinanceRole } from '../../types/finance';
 import { formatDateIN, formatINR } from '../../utils/financeExports';
 import { Plus, X, FolderKanban, PieChart, CheckCircle2, ExternalLink } from 'lucide-react';
@@ -20,13 +26,17 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
   onToast,
 }) => {
   const isAdmin = role === 'finance_admin';
-  const [selectedFY, setSelectedFY] = useState<string>(bundle.settings?.active_financial_year || '2026-27');
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const defaultActiveFY = bundle.settings?.active_financial_year || getCurrentFinancialYear(fyStartMonth);
+  const [selectedFY, setSelectedFY] = useState<string>(defaultActiveFY);
+  const hasManualSelectedFYRef = useRef(false);
   const [expandedBudgetId, setExpandedBudgetId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [title, setTitle] = useState('');
-  const [finYear, setFinYear] = useState(bundle.settings?.active_financial_year || '2026-27');
+  const [finYear, setFinYear] = useState(defaultActiveFY);
+  const hasManualModalFYRef = useRef(false);
   const [fundId, setFundId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [notes, setNotes] = useState('');
@@ -34,11 +44,19 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
     Array<{ expense_category_id: string; line_title: string; planned_amount: string; notes: string }>
   >([{ expense_category_id: '', line_title: '', planned_amount: '', notes: '' }]);
 
-  const availableFYs = useMemo(() => {
-    const s = new Set<string>(['2026-27', '2025-26', '2024-25']);
-    bundle.budgets.forEach((b) => b.financial_year && s.add(b.financial_year));
-    return Array.from(s).sort((a, b) => b.localeCompare(a));
-  }, [bundle.budgets]);
+  useEffect(() => {
+    if (!hasManualSelectedFYRef.current) {
+      setSelectedFY(defaultActiveFY);
+    }
+    if (!hasManualModalFYRef.current) {
+      setFinYear(defaultActiveFY);
+    }
+  }, [defaultActiveFY]);
+
+  const availableFYs = useMemo(
+    () => collectAvailableFinancialYears(bundle, [selectedFY, finYear]),
+    [bundle, selectedFY, finYear]
+  );
 
   const paidByBudgetScope = useMemo(() => {
     const map = new Map<string, number>();
@@ -122,7 +140,10 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
         <div className="flex items-center gap-2">
           <select
             value={selectedFY}
-            onChange={(e) => setSelectedFY(e.target.value)}
+            onChange={(e) => {
+              hasManualSelectedFYRef.current = true;
+              setSelectedFY(e.target.value);
+            }}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
           >
             <option value="All">All Financial Years</option>
@@ -311,8 +332,11 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                   <input
                     required
                     value={finYear}
-                    onChange={(e) => setFinYear(e.target.value)}
-                    placeholder="2026-27"
+                    onChange={(e) => {
+                      hasManualModalFYRef.current = true;
+                      setFinYear(e.target.value);
+                    }}
+                    placeholder={defaultActiveFY}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -475,7 +499,7 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
   const [objectives, setObjectives] = useState('');
   const [approvedBudget, setApprovedBudget] = useState('');
   const [fundingFundId, setFundingFundId] = useState('');
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(getLocalDateISO());
   const [expectedDate, setExpectedDate] = useState('');
   const [status, setStatus] = useState<FinanceProject['status']>('active');
 

@@ -1,5 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { FinanceBundle, financeService } from '../../services/financeService';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collectAvailableFinancialYears,
+  FinanceBundle,
+  financeService,
+  getFinancialYearRangeLabel,
+  getIndianFinancialYear,
+  getLocalDateISO,
+} from '../../services/financeService';
+import { getCurrentFinancialYear } from '../../../types';
 import { FinanceAttachment, FinanceRole, JournalEntry } from '../../types/finance';
 import { formatDateIN, formatINR } from '../../utils/financeExports';
 import {
@@ -30,6 +38,8 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
   onToast,
 }) => {
   const isAdmin = role === 'finance_admin';
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const availableFYs = useMemo(() => collectAvailableFinancialYears(bundle), [bundle]);
   const [tab, setTab] = useState<'journal' | 'trial_balance'>('journal');
   const [selectedFY, setSelectedFY] = useState<string>('All');
   const [expandedJeId, setExpandedJeId] = useState<string | null>(null);
@@ -40,14 +50,21 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
 
   const [showManualModal, setShowManualModal] = useState(false);
   const [manualType, setManualType] = useState<'opening_balance' | 'adjustment'>('opening_balance');
-  const [manualDate, setManualDate] = useState(new Date().toISOString().slice(0, 10));
-  const [manualFY, setManualFY] = useState(bundle.settings?.active_financial_year || '2026-27');
+  const [manualDate, setManualDate] = useState(() => getLocalDateISO());
+  const [manualFY, setManualFY] = useState(() => getIndianFinancialYear(getLocalDateISO(), fyStartMonth));
+  const hasManualEntryFYRef = useRef(false);
   const [manualDesc, setManualDesc] = useState('');
   const [debitAcctId, setDebitAcctId] = useState('');
   const [creditAcctId, setCreditAcctId] = useState('');
   const [manualAmt, setManualAmt] = useState('');
   const [manualFundId, setManualFundId] = useState('');
   const [postingManual, setPostingManual] = useState(false);
+
+  useEffect(() => {
+    if (!hasManualEntryFYRef.current) {
+      setManualFY(getIndianFinancialYear(manualDate, fyStartMonth));
+    }
+  }, [manualDate, fyStartMonth]);
 
   const filteredEntries = useMemo(() => {
     return bundle.journalEntries.filter(
@@ -138,7 +155,7 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
   };
 
   const handleCloseFY = async () => {
-    const activeFY = bundle.settings?.active_financial_year || '2026-27';
+    const activeFY = bundle.settings?.active_financial_year || getCurrentFinancialYear(fyStartMonth);
     setPostingManual(true);
     try {
       await financeService.closeFinancialYear(activeFY);
@@ -168,9 +185,11 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
           >
             <option value="All">All Financial Years</option>
-            <option value="2026-27">FY 2026-27</option>
-            <option value="2025-26">FY 2025-26</option>
-            <option value="2024-25">FY 2024-25</option>
+            {availableFYs.map((fy) => (
+              <option key={fy} value={fy}>
+                FY {fy}
+              </option>
+            ))}
           </select>
 
           {isAdmin && (
@@ -425,7 +444,14 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
                     type="date"
                     required
                     value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setManualDate(nextDate);
+                      hasManualEntryFYRef.current = false;
+                      if (nextDate) {
+                        setManualFY(getIndianFinancialYear(nextDate, fyStartMonth));
+                      }
+                    }}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -434,9 +460,15 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
                   <input
                     required
                     value={manualFY}
-                    onChange={(e) => setManualFY(e.target.value)}
+                    onChange={(e) => {
+                      hasManualEntryFYRef.current = true;
+                      setManualFY(e.target.value);
+                    }}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
+                  <p className="mt-1 text-[11px] font-semibold text-orange-700">
+                    Derived from Entry Date: FY {getIndianFinancialYear(manualDate, fyStartMonth)} ({getFinancialYearRangeLabel(getIndianFinancialYear(manualDate, fyStartMonth), fyStartMonth)})
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Amount (₹) *</label>

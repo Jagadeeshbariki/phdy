@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { FinanceBundle, financeService } from '../../services/financeService';
+import React, { useMemo, useState } from 'react';
+import {
+  FinanceBundle,
+  financeService,
+  getIndianFinancialYear,
+  getLocalDateISO,
+} from '../../services/financeService';
 import { FinanceRole } from '../../types/finance';
 import { formatDateIN, formatINR } from '../../utils/financeExports';
 import { getCurrentFinancialYear } from '../../../types';
@@ -15,10 +20,13 @@ interface Props {
 export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, onRefresh }) => {
   const isFinanceAdmin = role === 'finance_admin';
   const isStaff = isFinanceAdmin || role === 'financial_officer';
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
 
   const [showCreateFund, setShowCreateFund] = useState(false);
   const [showAllocModal, setShowAllocModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [rejectModal, setRejectModal] = useState<{ id: string } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -35,7 +43,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
   const [allocForm, setAllocForm] = useState({
     fund_id: '',
     project_id: '',
-    financial_year: getCurrentFinancialYear(),
+    financial_year: bundle.settings?.active_financial_year || getCurrentFinancialYear(fyStartMonth),
     allocated_amount: '',
     purpose: '',
   });
@@ -44,9 +52,14 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
     from_fund_id: '',
     to_fund_id: '',
     amount: '',
-    transfer_date: new Date().toISOString().slice(0, 10),
+    transfer_date: getLocalDateISO(),
     reason: '',
   });
+
+  const derivedTransferFY = useMemo(
+    () => getIndianFinancialYear(transferForm.transfer_date, fyStartMonth),
+    [transferForm.transfer_date, fyStartMonth]
+  );
 
   const handleCreateFund = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,13 +132,14 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
         transfer_date: transferForm.transfer_date,
         reason: transferForm.reason,
         userId,
+        fyStartMonth,
       });
       setShowTransferModal(false);
       setTransferForm({
         from_fund_id: '',
         to_fund_id: '',
         amount: '',
-        transfer_date: new Date().toISOString().slice(0, 10),
+        transfer_date: getLocalDateISO(),
         reason: '',
       });
       await onRefresh();
@@ -138,18 +152,39 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
 
   const handleTransferDecision = async (id: string, action: 'approved' | 'rejected') => {
     setErrorMsg('');
-    let remarks: string | undefined;
     if (action === 'rejected') {
-      const r = window.prompt('Enter mandatory reason for rejecting this fund transfer:');
-      if (!r || !r.trim()) return;
-      remarks = r.trim();
+      setRejectReason('');
+      setRejectModal({ id });
+      return;
     }
     setBusy(true);
     try {
-      await financeService.processFundTransfer(id, action, remarks);
+      await financeService.processFundTransfer(id, 'approved');
       await onRefresh();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Action failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmRejectTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectModal) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setErrorMsg('Rejection reason is mandatory.');
+      return;
+    }
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      await financeService.processFundTransfer(rejectModal.id, 'rejected', trimmed);
+      setRejectModal(null);
+      setRejectReason('');
+      await onRefresh();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Rejection failed.');
     } finally {
       setBusy(false);
     }
@@ -172,7 +207,10 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
               <>
                 <button
                   type="button"
-                  onClick={() => setShowCreateFund(true)}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowCreateFund(true);
+                  }}
                   className="px-3.5 py-2 min-h-[40px] bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4" />
@@ -181,6 +219,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 <button
                   type="button"
                   onClick={() => {
+                    setErrorMsg('');
                     setAllocForm((prev) => ({ ...prev, fund_id: bundle.funds[0]?.id || '' }));
                     setShowAllocModal(true);
                   }}
@@ -193,6 +232,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
             <button
               type="button"
               onClick={() => {
+                setErrorMsg('');
                 setTransferForm((prev) => ({
                   ...prev,
                   from_fund_id: bundle.funds.find((f) => !f.is_restricted)?.id || '',
@@ -362,6 +402,11 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Create Custom Fund Category</h3>
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
             <form onSubmit={handleCreateFund} className="space-y-3 text-xs">
               <input
                 required
@@ -427,7 +472,10 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateFund(false)}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowCreateFund(false);
+                  }}
                   className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
@@ -450,6 +498,11 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Allocate Fund to Project</h3>
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
             <form onSubmit={handleAllocateFund} className="space-y-3 text-xs">
               <select
                 required
@@ -496,7 +549,10 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAllocModal(false)}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowAllocModal(false);
+                  }}
                   className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
@@ -522,6 +578,11 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
             <p className="text-xs text-slate-500">
               Restricted funds cannot be transferred out. Transfers require Finance Admin approval before posting.
             </p>
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
             <form onSubmit={handleCreateTransfer} className="space-y-3 text-xs">
               <select
                 required
@@ -564,13 +625,18 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                   onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
-                <input
-                  required
-                  type="date"
-                  value={transferForm.transfer_date}
-                  onChange={(e) => setTransferForm({ ...transferForm, transfer_date: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                />
+                <div>
+                  <input
+                    required
+                    type="date"
+                    value={transferForm.transfer_date}
+                    onChange={(e) => setTransferForm({ ...transferForm, transfer_date: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                  <div className="mt-1 text-[11px] font-semibold text-orange-700">
+                    Financial Year: FY {derivedTransferFY}
+                  </div>
+                </div>
               </div>
               <input
                 required
@@ -582,7 +648,10 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowTransferModal(false)}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowTransferModal(false);
+                  }}
                   className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
@@ -593,6 +662,50 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                   className="px-4 py-2 min-h-[42px] bg-orange-600 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Submitting...' : 'Submit Transfer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Transfer Remarks Modal */}
+      {rejectModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-4 sm:p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Reject Inter-Fund Transfer</h3>
+            <p className="text-xs text-slate-500">Provide a clear reason for rejecting this inter-fund transfer request.</p>
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
+            <form onSubmit={handleConfirmRejectTransfer} className="space-y-3 text-xs">
+              <textarea
+                required
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Enter mandatory rejection reason..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setRejectModal(null);
+                  }}
+                  className="px-3.5 py-2 min-h-[40px] border border-slate-300 rounded-lg font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 min-h-[40px] bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold"
+                >
+                  {busy ? 'Rejecting...' : 'Confirm Rejection'}
                 </button>
               </div>
             </form>

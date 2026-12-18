@@ -69,8 +69,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (isDesignatedAdmin) {
         if (userProfile && !userProfile.is_admin) {
           try {
-            await supabase.from('profiles').update({ is_admin: true }).eq('id', currentUser.id);
-            userProfile.is_admin = true;
+            const { error: elevErr } = await supabase
+              .from('profiles')
+              .update({ is_admin: true })
+              .eq('id', currentUser.id);
+            if (!elevErr) {
+              userProfile.is_admin = true;
+            }
           } catch (e) {
             console.warn('[Admin elevation notice]:', e);
           }

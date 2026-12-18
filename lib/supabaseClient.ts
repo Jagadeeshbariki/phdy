@@ -632,41 +632,81 @@ export const phdyFundsService = {
 export const adminUsersService = {
   async getAllUsers() {
     if (!isSupabaseConfigured()) return [];
-    const [profilesRes, membersRes, requestsRes] = await Promise.all([
+    const [profilesRes, membersRes, requestsRes, finRolesRes] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('members').select('id, user_id, full_name, status, membership_number, joined_at'),
       supabase.from('membership_requests').select('id, user_id, email, status, submitted_at'),
+      supabase.from('finance_user_roles').select('user_id, role, is_active').then((r) => r, () => ({ data: [] as any[] })),
     ]);
 
     const profiles = profilesRes.data || [];
     const members = membersRes.data || [];
     const requests = requestsRes.data || [];
+    const finRoles = (finRolesRes as any)?.data || [];
 
-    const memberUserIds = new Set(
-      members.filter((m: any) => String(m.status || '').toLowerCase() === 'active').map((m: any) => m.user_id).filter(Boolean)
-    );
-    const approvedReqUserIds = new Set(
-      requests.filter((r: any) => String(r.status || '').toLowerCase() === 'approved').map((r: any) => r.user_id).filter(Boolean)
-    );
+    const finRoleMap = new Map<string, 'finance_admin' | 'financial_officer' | 'member_viewer'>();
+    finRoles.forEach((fr: any) => {
+      if (fr.user_id && fr.is_active !== false && fr.role) {
+        finRoleMap.set(fr.user_id, fr.role);
+      }
+    });
+
+    // Strict filter matching fetchCanonicalActiveMembers: only approved registration-form members
+    const activeMemberByUserId = new Map<string, any>();
+    members.forEach((m: any) => {
+      if (!m.user_id || m.user_id === '00000000-0000-0000-0000-000000000001') return;
+      if (String(m.status || '').toLowerCase() !== 'active') return;
+      const memNo = String(m.membership_number || '').trim().toUpperCase();
+      if (!memNo || memNo === 'FOUNDING' || memNo === 'USER' || memNo === 'MEM') return;
+      if (!memNo.startsWith('PHDY-')) return;
+      activeMemberByUserId.set(m.user_id, m);
+    });
+
+    const approvedReqByUserId = new Map<string, any>();
+    requests.forEach((r: any) => {
+      if (!r.user_id || r.user_id === '00000000-0000-0000-0000-000000000001') return;
+      const st = String(r.status || '').trim().toLowerCase();
+      if (st === 'approved' || st === 'active' || st === 'accepted') {
+        approvedReqByUserId.set(r.user_id, r);
+      }
+    });
 
     const byEmail = new Map<string, any>();
 
     profiles.forEach((p: any) => {
       const email = String(p.email || '').toLowerCase().trim();
       if (!email) return;
+      if (String(p.status || '').toLowerCase() === 'blocked') return;
+
       const isDesignatedAdmin = email === 'vyomanautjagadeesh@gmail.com' || email === 'admin@phdy.org';
-      const role = (p.is_admin || isDesignatedAdmin)
+      const isPortalAdmin = Boolean(p.is_admin || isDesignatedAdmin);
+      const memberRec = activeMemberByUserId.get(p.id);
+      const approvedReq = approvedReqByUserId.get(p.id);
+      const isApprovedMember = Boolean(memberRec || approvedReq);
+
+      // Show ONLY approved members (plus active portal admins)
+      if (!isApprovedMember && !isPortalAdmin) return;
+
+      const explicitFinRole = finRoleMap.get(p.id);
+      const financeRole: 'finance_admin' | 'financial_officer' | 'member_viewer' = isPortalAdmin
+        ? 'finance_admin'
+        : explicitFinRole || 'member_viewer';
+
+      const role = isPortalAdmin
         ? 'admin'
-        : (memberUserIds.has(p.id) || approvedReqUserIds.has(p.id))
-        ? 'phdy_member'
-        : 'user';
+        : explicitFinRole === 'financial_officer'
+        ? 'treasurer'
+        : 'phdy_member';
 
       byEmail.set(email, {
         id: p.id,
-        name: p.full_name || email.split('@')[0],
+        name: p.full_name || memberRec?.full_name || email.split('@')[0],
         email,
         role,
-        joinedDate: (p.created_at || '').split('T')[0] || '',
+        financeRole,
+        membershipNumber: memberRec?.membership_number || '',
+        isApprovedMember,
+        joinedDate: (memberRec?.joined_at || approvedReq?.submitted_at || p.created_at || '').split('T')[0] || '',
         status: p.status === 'blocked' ? 'Blocked' : 'Active',
         source: 'supabase',
       });

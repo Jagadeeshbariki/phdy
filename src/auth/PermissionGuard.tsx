@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAuth } from './AuthProvider';
+import { usePermissions } from '../hooks/usePermissions';
 
 interface PermissionGuardProps {
   children: React.ReactNode;
@@ -12,7 +12,7 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   requiredPermission,
   fallback,
 }) => {
-  const { hasPermission, isLoading } = useAuth();
+  const { hasPermission, isLoading } = usePermissions();
 
   if (isLoading) return null;
 

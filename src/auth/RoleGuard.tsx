@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAuth } from './AuthProvider';
+import { useRoles } from '../hooks/useRoles';
 
 interface RoleGuardProps {
   children: React.ReactNode;
@@ -12,7 +12,7 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
   allowedRoles,
   fallback,
 }) => {
-  const { hasAnyRole, isLoading } = useAuth();
+  const { hasAnyRole, isLoading } = useRoles();
 
   if (isLoading) return null;
 

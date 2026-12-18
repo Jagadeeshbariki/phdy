@@ -1,5 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { FinanceBundle, financeService } from '../../services/financeService';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collectAvailableFinancialYears,
+  FinanceBundle,
+  financeService,
+  getFinancialYearRangeLabel,
+  getIndianFinancialYear,
+  getLocalDateISO,
+  getMonthNameFromDate,
+  getMonthSequenceForFY,
+} from '../../services/financeService';
 import { FinanceRole, IncomeTransaction, PaymentMode } from '../../types/finance';
 import {
   downloadFinancialReportExcel,
@@ -12,21 +21,6 @@ import {
 import { Download, Eye, EyeOff, FileDown, Plus, Search, Upload, UserCheck } from 'lucide-react';
 import { getCurrentFinancialYear } from '../../../types';
 
-const FY_MONTHS = [
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-  'January',
-  'February',
-  'March',
-];
-
 interface IncomeProps {
   bundle: FinanceBundle;
   role: FinanceRole;
@@ -37,6 +31,10 @@ interface IncomeProps {
 
 export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, userId, members, onRefresh }) => {
   const isStaff = role === 'finance_admin' || role === 'financial_officer';
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const fyMonths = useMemo(() => getMonthSequenceForFY(fyStartMonth), [fyStartMonth]);
+  const availableFYs = useMemo(() => collectAvailableFinancialYears(bundle), [bundle]);
+
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -47,7 +45,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
   const [attachFile, setAttachFile] = useState<File | null>(null);
 
   const [form, setForm] = useState({
-    transaction_date: new Date().toISOString().slice(0, 10),
+    transaction_date: getLocalDateISO(),
     fund_id: bundle.funds[1]?.id || bundle.funds[0]?.id || '',
     income_category_id: bundle.incomeCategories[0]?.id || '',
     project_id: '',
@@ -68,6 +66,16 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
     is_published: true,
     submitImmediately: true,
   });
+
+  const derivedFY = useMemo(
+    () => getIndianFinancialYear(form.transaction_date, fyStartMonth),
+    [form.transaction_date, fyStartMonth]
+  );
+  const derivedFYRange = useMemo(
+    () => getFinancialYearRangeLabel(derivedFY, fyStartMonth),
+    [derivedFY, fyStartMonth]
+  );
+  const isClosedDerivedFY = (bundle.settings?.closed_financial_years || []).includes(derivedFY);
 
   const donorLookup = useMemo(() => {
     const m = new Map<string, typeof bundle.donors[0]>();
@@ -98,6 +106,10 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
   const handleCreateIncome = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (isClosedDerivedFY) {
+      setErrorMsg(`Financial Year ${derivedFY} is closed. Choose a Date Received in an open financial year.`);
+      return;
+    }
     setBusy(true);
     try {
       const amt = Number(form.amount);
@@ -112,7 +124,12 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
         amount: amt,
         userId,
         attachmentFile: attachFile,
+        fyStartMonth,
       });
+      if (fyFilter !== 'All' && fyFilter !== derivedFY) {
+        setFyFilter(derivedFY);
+        setPage(1);
+      }
       setShowModal(false);
       setAttachFile(null);
       setForm((prev) => ({
@@ -148,6 +165,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
           <button
             type="button"
             onClick={() => {
+              setErrorMsg('');
               setForm((p) => ({
                 ...p,
                 fund_id: p.fund_id || bundle.funds[0]?.id || '',
@@ -187,9 +205,11 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
           className="w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
         >
           <option value="All">All Financial Years</option>
-          <option value="2026-27">FY 2026-27</option>
-          <option value="2025-26">FY 2025-26</option>
-          <option value="2024-25">FY 2024-25</option>
+          {availableFYs.map((fyItem) => (
+            <option key={fyItem} value={fyItem}>
+              FY {fyItem}
+            </option>
+          ))}
         </select>
         {isStaff && (
           <select
@@ -287,8 +307,13 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                           <button
                             type="button"
                             onClick={async () => {
-                              await financeService.togglePublishedTransaction('income', row.id, !row.is_published);
-                              await onRefresh();
+                              setErrorMsg('');
+                              try {
+                                await financeService.togglePublishedTransaction('income', row.id, !row.is_published);
+                                await onRefresh();
+                              } catch (err: any) {
+                                setErrorMsg(err?.message || 'Unable to update visibility.');
+                              }
                             }}
                             className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-600"
                             title={row.is_published ? 'Published to Members (Click to hide)' : 'Private (Click to publish)'}
@@ -347,8 +372,16 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
           <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <h3 className="text-base font-bold text-slate-900">Record Income / Donation</h3>
-              <span className="text-[11px] sm:text-xs font-mono text-slate-500">Auto Receipt: PHDY/INC/YYYY/NNN</span>
+              <span className="text-[11px] sm:text-xs font-mono text-slate-500">
+                Auto Receipt: {(bundle.settings?.receipt_prefix || 'PHDY/INC')}/{derivedFY}/NNN
+              </span>
             </div>
+
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
 
             <form onSubmit={handleCreateIncome} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -362,6 +395,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                         ...form,
                         is_member_contribution: checked,
                         donor_type: checked ? 'member' : 'individual',
+                        member_id: checked ? form.member_id : '',
                       });
                     }}
                   />
@@ -411,6 +445,15 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                     onChange={(e) => setForm({ ...form, transaction_date: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
+                  <div
+                    className={`mt-1 text-[11px] font-semibold ${
+                      isClosedDerivedFY ? 'text-rose-700' : 'text-orange-700'
+                    }`}
+                  >
+                    Financial Year: FY {derivedFY}
+                    {derivedFYRange ? ` (${derivedFYRange})` : ''}
+                    {isClosedDerivedFY ? ' · Closed FY' : ''}
+                  </div>
                 </div>
               </div>
 
@@ -453,8 +496,10 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                     onChange={(e) => setForm({ ...form, contribution_month: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   >
-                    <option value="">Not month-specific</option>
-                    {FY_MONTHS.map((m) => (
+                    <option value="">
+                      Auto ({getMonthNameFromDate(form.transaction_date) || 'From Date Received'})
+                    </option>
+                    {fyMonths.map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>
@@ -594,15 +639,18 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
+                  onClick={() => {
+                    setErrorMsg('');
+                    setShowModal(false);
+                  }}
                   className="px-4 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={busy}
-                  className="px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-semibold"
+                  disabled={busy || isClosedDerivedFY}
+                  className="px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Submitting...' : 'Submit for Approval'}
                 </button>
@@ -621,7 +669,17 @@ interface ContribProps {
 }
 
 export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, members }) => {
-  const [fy, setFy] = useState<string>(getCurrentFinancialYear());
+  const fyStartMonth = Number(bundle.settings?.financial_year_start_month) || 4;
+  const availableFYs = useMemo(() => collectAvailableFinancialYears(bundle), [bundle]);
+  const [fy, setFy] = useState<string>(
+    bundle.settings?.active_financial_year || getCurrentFinancialYear(fyStartMonth)
+  );
+  const hasManualFyRef = useRef(false);
+  useEffect(() => {
+    if (!hasManualFyRef.current && bundle.settings?.active_financial_year) {
+      setFy(bundle.settings.active_financial_year);
+    }
+  }, [bundle.settings?.active_financial_year]);
   const [search, setSearch] = useState('');
   const [selectedMemberKey, setSelectedMemberKey] = useState<string | null>(null);
 
@@ -647,8 +705,11 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
       }
     >();
 
+    const idToKey = new Map<string, string>();
+
     members.forEach((m) => {
-      const key = m.name.trim().toLowerCase();
+      const key = m.id || m.name.trim().toLowerCase();
+      if (m.id) idToKey.set(m.id, key);
       map.set(key, {
         key,
         name: m.name,
@@ -663,7 +724,19 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
       .filter((t) => t.approval_status === 'posted' && t.is_member_contribution)
       .filter((t) => fy === 'All' || t.financial_year === fy)
       .forEach((t) => {
-        const key = t.payer_display_name.trim().toLowerCase();
+        const nameLower = t.payer_display_name.trim().toLowerCase();
+        let key = t.member_id ? idToKey.get(t.member_id) : undefined;
+        if (!key) {
+          for (const [k, v] of map.entries()) {
+            if (v.name.trim().toLowerCase() === nameLower) {
+              key = k;
+              break;
+            }
+          }
+        }
+        if (!key) {
+          key = t.member_id || nameLower;
+        }
         if (!map.has(key)) {
           map.set(key, {
             key,
@@ -711,13 +784,18 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={fy}
-            onChange={(e) => setFy(e.target.value)}
+            onChange={(e) => {
+              hasManualFyRef.current = true;
+              setFy(e.target.value);
+            }}
             className="flex-1 sm:flex-none px-3 py-2 min-h-[40px] text-xs bg-white border border-slate-300 rounded-lg"
           >
             <option value="All">All Financial Years</option>
-            <option value="2026-27">FY 2026-27</option>
-            <option value="2025-26">FY 2025-26</option>
-            <option value="2024-25">FY 2024-25</option>
+            {availableFYs.map((fyItem) => (
+              <option key={fyItem} value={fyItem}>
+                FY {fyItem}
+              </option>
+            ))}
           </select>
           <button
             type="button"
@@ -865,7 +943,8 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
                 <div key={tx.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <div className="font-mono font-semibold text-slate-900">
-                      {tx.receipt_number} · {tx.contribution_month || formatDateIN(tx.transaction_date)}
+                      {tx.receipt_number} · {formatDateIN(tx.transaction_date)} · FY {tx.financial_year}
+                      {tx.contribution_month ? ` (${tx.contribution_month})` : ''}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {tx.purpose} · {tx.payment_mode}

@@ -468,7 +468,84 @@ CREATE SEQUENCE IF NOT EXISTS public.phdy_exp_voucher_seq START WITH 1 INCREMENT
 CREATE SEQUENCE IF NOT EXISTS public.phdy_je_seq START WITH 1 INCREMENT BY 1;
 CREATE SEQUENCE IF NOT EXISTS public.phdy_transfer_seq START WITH 1 INCREMENT BY 1;
 
--- Role helper functions
+-- Role & Profile helper functions
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org') THEN
+        RETURN true;
+    END IF;
+
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.profiles
+        WHERE id = auth.uid()
+          AND is_admin = true
+          AND status = 'active'
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.finance_ensure_caller_profile()
+RETURNS UUID
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_email TEXT;
+    v_name TEXT;
+    v_is_designated BOOLEAN := false;
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT
+        COALESCE(email, COALESCE(auth.jwt() ->> 'email', '')),
+        COALESCE(
+            NULLIF(BTRIM(raw_user_meta_data ->> 'full_name'), ''),
+            NULLIF(BTRIM(raw_user_meta_data ->> 'name'), ''),
+            NULLIF(split_part(COALESCE(email, COALESCE(auth.jwt() ->> 'email', '')), '@', 1), ''),
+            'PHDY Member'
+        )
+    INTO v_email, v_name
+    FROM auth.users
+    WHERE id = v_uid;
+
+    v_email := COALESCE(v_email, COALESCE(auth.jwt() ->> 'email', ''));
+    v_name := COALESCE(NULLIF(BTRIM(v_name), ''), NULLIF(split_part(v_email, '@', 1), ''), 'PHDY Member');
+    v_is_designated := LOWER(v_email) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org');
+
+    INSERT INTO public.profiles (id, full_name, email, is_admin, status)
+    VALUES (v_uid, v_name, v_email, v_is_designated, 'active')
+    ON CONFLICT (id) DO UPDATE
+    SET
+        is_admin = CASE WHEN v_is_designated THEN true ELSE public.profiles.is_admin END,
+        status = CASE WHEN v_is_designated THEN 'active' ELSE public.profiles.status END,
+        updated_at = NOW();
+
+    IF v_is_designated THEN
+        INSERT INTO public.finance_user_roles (user_id, role, is_active)
+        VALUES (v_uid, 'finance_admin', true)
+        ON CONFLICT (user_id) DO UPDATE
+        SET role = 'finance_admin', is_active = true, updated_at = NOW();
+    END IF;
+
+    RETURN v_uid;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.get_my_finance_role()
 RETURNS TEXT
 SECURITY DEFINER
@@ -478,10 +555,15 @@ STABLE
 AS $$
 DECLARE
     v_uid UUID := auth.uid();
+    v_email TEXT := LOWER(COALESCE(auth.jwt() ->> 'email', ''));
     v_role TEXT;
 BEGIN
     IF v_uid IS NULL THEN
         RETURN NULL;
+    END IF;
+
+    IF v_email IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org') THEN
+        RETURN 'finance_admin';
     END IF;
 
     IF public.is_admin() THEN
@@ -497,7 +579,21 @@ BEGIN
         RETURN v_role;
     END IF;
 
-    IF EXISTS (SELECT 1 FROM public.members WHERE user_id = v_uid AND status = 'active') THEN
+    IF to_regclass('public.user_roles') IS NOT NULL AND to_regclass('public.roles') IS NOT NULL THEN
+        EXECUTE '
+            SELECT r.name
+            FROM public.user_roles ur
+            JOIN public.roles r ON r.id = ur.role_id
+            WHERE ur.user_id = $1 AND LOWER(r.name) IN (''admin'', ''super_admin'')
+            LIMIT 1
+        ' INTO v_role USING v_uid;
+        IF v_role IS NOT NULL THEN
+            RETURN 'finance_admin';
+        END IF;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.members WHERE user_id = v_uid AND status = 'active')
+       OR EXISTS (SELECT 1 FROM public.membership_requests WHERE user_id = v_uid AND LOWER(COALESCE(status, '')) = 'approved') THEN
         RETURN 'member_viewer';
     END IF;
 
@@ -554,6 +650,9 @@ RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'Posted journal entries cannot be deleted. Record a reversal entry instead.';
+    END IF;
+    IF COALESCE(current_setting('phdy.finance_rpc', true), '') = '1' THEN
+        RETURN NEW;
     END IF;
     IF OLD.status = 'posted' AND NEW.status = 'reversed'
        AND NEW.entry_number = OLD.entry_number
@@ -627,9 +726,16 @@ BEGIN
         END IF;
         RETURN OLD;
     END IF;
-    IF OLD.approval_status IN ('posted') THEN
-        IF NEW.amount <> OLD.amount OR NEW.fund_id <> OLD.fund_id OR NEW.transaction_date <> OLD.transaction_date THEN
-            RAISE EXCEPTION 'Posted income transactions cannot have amount, fund, or date altered directly. Use a reversal entry.';
+    IF OLD.approval_status = 'posted' AND COALESCE(current_setting('phdy.finance_rpc', true), '') <> '1' THEN
+        IF NEW.amount <> OLD.amount
+           OR NEW.fund_id <> OLD.fund_id
+           OR NEW.transaction_date <> OLD.transaction_date
+           OR NEW.receipt_number <> OLD.receipt_number
+           OR NEW.financial_year <> OLD.financial_year THEN
+            RAISE EXCEPTION 'Posted income transactions cannot have amount, fund, receipt, or date altered directly. Use a reversal entry.';
+        END IF;
+        IF NEW.approval_status <> 'posted' THEN
+            RAISE EXCEPTION 'Posted income status cannot be changed directly. Use an authorized reversal entry.';
         END IF;
     END IF;
     NEW.updated_at := NOW();
@@ -651,11 +757,16 @@ BEGIN
         END IF;
         RETURN OLD;
     END IF;
-    IF OLD.status = 'paid' THEN
+    IF OLD.status = 'paid' AND COALESCE(current_setting('phdy.finance_rpc', true), '') <> '1' THEN
         IF COALESCE(NEW.amount_paid, 0) <> COALESCE(OLD.amount_paid, 0)
            OR NEW.fund_id <> OLD.fund_id
-           OR NEW.amount_requested <> OLD.amount_requested THEN
+           OR NEW.amount_requested <> OLD.amount_requested
+           OR NEW.expense_number <> OLD.expense_number
+           OR NEW.financial_year <> OLD.financial_year THEN
             RAISE EXCEPTION 'Paid expenditure transactions cannot be modified directly. Record a reversal entry instead.';
+        END IF;
+        IF NEW.status <> 'paid' THEN
+            RAISE EXCEPTION 'Paid expenditure status cannot be changed directly. Use an authorized reversal entry.';
         END IF;
     END IF;
     NEW.updated_at := NOW();
@@ -767,6 +878,45 @@ SELECT
 FROM public.finance_projects p
 LEFT JOIN public.funds f ON f.id = p.funding_fund_id;
 
+-- Compute Financial Year strictly from a date and configured start month (default April = 4)
+CREATE OR REPLACE FUNCTION public.finance_fy_for_date(
+    p_date DATE,
+    p_start_month INTEGER DEFAULT NULL
+)
+RETURNS TEXT
+SECURITY DEFINER
+SET search_path = public
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    v_date DATE := COALESCE(p_date, CURRENT_DATE);
+    v_start_month INTEGER;
+    v_yr INTEGER;
+    v_mo INTEGER;
+BEGIN
+    IF p_start_month IS NOT NULL THEN
+        v_start_month := LEAST(12, GREATEST(1, p_start_month));
+    ELSE
+        SELECT COALESCE(financial_year_start_month, 4) INTO v_start_month
+        FROM public.finance_settings
+        LIMIT 1;
+        v_start_month := LEAST(12, GREATEST(1, COALESCE(v_start_month, 4)));
+    END IF;
+
+    v_yr := EXTRACT(YEAR FROM v_date)::INTEGER;
+    v_mo := EXTRACT(MONTH FROM v_date)::INTEGER;
+
+    IF v_start_month = 1 THEN
+        RETURN v_yr::TEXT;
+    ELSIF v_mo >= v_start_month THEN
+        RETURN v_yr::TEXT || '-' || RIGHT((v_yr + 1)::TEXT, 2);
+    ELSE
+        RETURN (v_yr - 1)::TEXT || '-' || RIGHT(v_yr::TEXT, 2);
+    END IF;
+END;
+$$;
+
 -- Sequence number generator helper
 CREATE OR REPLACE FUNCTION public.finance_next_number(p_kind TEXT, p_fin_year TEXT DEFAULT NULL)
 RETURNS TEXT
@@ -775,18 +925,27 @@ SET search_path = public
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_yr TEXT := COALESCE(NULLIF(TRIM(p_fin_year), ''), EXTRACT(YEAR FROM NOW())::TEXT);
+    v_yr TEXT := COALESCE(NULLIF(TRIM(p_fin_year), ''), public.finance_fy_for_date(CURRENT_DATE));
+    v_inc_prefix TEXT := 'PHDY/INC';
+    v_exp_prefix TEXT := 'PHDY/EXP';
     v_num BIGINT;
 BEGIN
+    SELECT
+        COALESCE(NULLIF(TRIM(receipt_prefix), ''), 'PHDY/INC'),
+        COALESCE(NULLIF(TRIM(expense_prefix), ''), 'PHDY/EXP')
+    INTO v_inc_prefix, v_exp_prefix
+    FROM public.finance_settings
+    LIMIT 1;
+
     IF p_kind = 'income' THEN
         v_num := nextval('public.phdy_inc_receipt_seq');
-        RETURN 'PHDY/INC/' || SPLIT_PART(v_yr, '-', 1) || '/' || LPAD(v_num::TEXT, 3, '0');
+        RETURN v_inc_prefix || '/' || v_yr || '/' || LPAD(v_num::TEXT, 3, '0');
     ELSIF p_kind = 'expense' THEN
         v_num := nextval('public.phdy_exp_voucher_seq');
-        RETURN 'PHDY/EXP/' || SPLIT_PART(v_yr, '-', 1) || '/' || LPAD(v_num::TEXT, 3, '0');
+        RETURN v_exp_prefix || '/' || v_yr || '/' || LPAD(v_num::TEXT, 3, '0');
     ELSIF p_kind = 'transfer' THEN
         v_num := nextval('public.phdy_transfer_seq');
-        RETURN 'PHDY/TRF/' || SPLIT_PART(v_yr, '-', 1) || '/' || LPAD(v_num::TEXT, 3, '0');
+        RETURN 'PHDY/TRF/' || v_yr || '/' || LPAD(v_num::TEXT, 3, '0');
     ELSE
         v_num := nextval('public.phdy_je_seq');
         RETURN 'JE/' || v_yr || '/' || LPAD(v_num::TEXT, 4, '0');
@@ -1145,11 +1304,18 @@ BEGIN
             SELECT id INTO v_exp_acct_id FROM public.chart_of_accounts WHERE account_code = '5000' LIMIT 1;
         END IF;
 
-        v_je_no := public.finance_next_number('journal', v_exp.financial_year);
+        v_je_no := public.finance_next_number('journal', public.finance_fy_for_date(COALESCE(p_payment_date, CURRENT_DATE)));
+        IF EXISTS (
+            SELECT 1 FROM public.finance_settings
+            WHERE public.finance_fy_for_date(COALESCE(p_payment_date, CURRENT_DATE)) = ANY(closed_financial_years)
+        ) THEN
+            RAISE EXCEPTION 'Financial year % is closed. Choose a valid payment date.', public.finance_fy_for_date(COALESCE(p_payment_date, CURRENT_DATE));
+        END IF;
+
         INSERT INTO public.journal_entries (
             entry_number, entry_date, financial_year, source_type, source_id, description, status, posted_by
         ) VALUES (
-            v_je_no, COALESCE(p_payment_date, CURRENT_DATE), v_exp.financial_year, 'expense', p_expense_id,
+            v_je_no, COALESCE(p_payment_date, CURRENT_DATE), public.finance_fy_for_date(COALESCE(p_payment_date, CURRENT_DATE)), 'expense', p_expense_id,
             'Expense Payment ' || v_exp.expense_number || ' - ' || v_exp.vendor_name || ' (' || v_exp.purpose || ')',
             'posted', v_uid
         )
@@ -1168,6 +1334,7 @@ BEGIN
             payment_reference = COALESCE(NULLIF(TRIM(p_payment_reference), ''), payment_reference),
             bank_account_id = COALESCE(p_bank_account_id, bank_account_id),
             payment_date = COALESCE(p_payment_date, CURRENT_DATE),
+            financial_year = public.finance_fy_for_date(COALESCE(p_payment_date, CURRENT_DATE)),
             journal_entry_id = v_je_id
         WHERE id = p_expense_id;
 
@@ -1324,6 +1491,8 @@ BEGIN
 
     UPDATE public.journal_entries SET status = 'reversed' WHERE id = p_entry_id;
 
+    PERFORM set_config('phdy.finance_rpc', '1', true);
+
     IF v_orig.source_type = 'income' AND v_orig.source_id IS NOT NULL THEN
         UPDATE public.income_transactions SET approval_status = 'cancelled', rejection_reason = 'Reversed: ' || p_reason WHERE id = v_orig.source_id;
     ELSIF v_orig.source_type = 'expense' AND v_orig.source_id IS NOT NULL THEN
@@ -1372,23 +1541,27 @@ BEGIN
         RAISE EXCEPTION 'Debit and credit accounts must be distinct.';
     END IF;
 
-    v_je_no := public.finance_next_number('journal', p_financial_year);
-    INSERT INTO public.journal_entries (
-        entry_number, entry_date, financial_year, source_type, description, status, posted_by
-    ) VALUES (
-        v_je_no, p_entry_date, p_financial_year, p_source_type, p_description, 'posted', v_uid
-    )
-    RETURNING id INTO v_je_id;
+    DECLARE
+        v_eff_fy TEXT := COALESCE(NULLIF(TRIM(p_financial_year), ''), public.finance_fy_for_date(p_entry_date));
+    BEGIN
+        v_je_no := public.finance_next_number('journal', v_eff_fy);
+        INSERT INTO public.journal_entries (
+            entry_number, entry_date, financial_year, source_type, description, status, posted_by
+        ) VALUES (
+            v_je_no, p_entry_date, v_eff_fy, p_source_type, p_description, 'posted', v_uid
+        )
+        RETURNING id INTO v_je_id;
 
-    INSERT INTO public.journal_lines (journal_entry_id, line_order, account_id, fund_id, project_id, line_memo, debit_amount, credit_amount)
-    VALUES
-        (v_je_id, 1, p_debit_account_id, p_fund_id, p_project_id, p_description, p_amount, 0),
-        (v_je_id, 2, p_credit_account_id, p_fund_id, p_project_id, p_description, 0, p_amount);
+        INSERT INTO public.journal_lines (journal_entry_id, line_order, account_id, fund_id, project_id, line_memo, debit_amount, credit_amount)
+        VALUES
+            (v_je_id, 1, p_debit_account_id, p_fund_id, p_project_id, p_description, p_amount, 0),
+            (v_je_id, 2, p_credit_account_id, p_fund_id, p_project_id, p_description, 0, p_amount);
 
-    PERFORM public.finance_write_audit('manual_journal_' || p_source_type, 'journal_entries', v_je_id::TEXT,
-        NULL, jsonb_build_object('entry_number', v_je_no, 'amount', p_amount, 'financial_year', p_financial_year), p_description);
+        PERFORM public.finance_write_audit('manual_journal_' || p_source_type, 'journal_entries', v_je_id::TEXT,
+            NULL, jsonb_build_object('entry_number', v_je_no, 'amount', p_amount, 'financial_year', v_eff_fy), p_description);
 
-    RETURN jsonb_build_object('success', true, 'journal_entry_id', v_je_id, 'entry_number', v_je_no);
+        RETURN jsonb_build_object('success', true, 'journal_entry_id', v_je_id, 'entry_number', v_je_no);
+    END;
 END;
 $$;
 
@@ -1475,6 +1648,248 @@ BEGIN
 END;
 $$;
 
+-- Atomic RPC 7: Create Income / Donation Entry (guarantees profile, donor, receipt, approval queue & audit)
+CREATE OR REPLACE FUNCTION public.finance_create_income_entry(
+    p_transaction_date DATE,
+    p_fund_id UUID,
+    p_payer_display_name TEXT,
+    p_amount NUMERIC,
+    p_payment_mode TEXT,
+    p_purpose TEXT,
+    p_income_category_id UUID DEFAULT NULL,
+    p_project_id UUID DEFAULT NULL,
+    p_member_id UUID DEFAULT NULL,
+    p_donor_type TEXT DEFAULT 'individual',
+    p_donor_phone TEXT DEFAULT NULL,
+    p_donor_email TEXT DEFAULT NULL,
+    p_donor_org TEXT DEFAULT NULL,
+    p_is_member_contribution BOOLEAN DEFAULT false,
+    p_contribution_month TEXT DEFAULT NULL,
+    p_payment_reference TEXT DEFAULT NULL,
+    p_deposit_bank_account_id UUID DEFAULT NULL,
+    p_description TEXT DEFAULT NULL,
+    p_is_published BOOLEAN DEFAULT true,
+    p_submit_immediately BOOLEAN DEFAULT true
+)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_clean_ref TEXT := NULLIF(TRIM(COALESCE(p_payment_reference, '')), '');
+    v_dup_receipt TEXT;
+    v_fin_year TEXT;
+    v_yr_num INTEGER;
+    v_mo_num INTEGER;
+    v_receipt_no TEXT;
+    v_donor_id UUID := NULL;
+    v_status TEXT;
+    v_row public.income_transactions%ROWTYPE;
+BEGIN
+    IF v_uid IS NULL OR NOT public.is_finance_officer_or_admin() THEN
+        RAISE EXCEPTION 'Unauthorized: Finance Officer or Finance Admin access is required to record income.';
+    END IF;
+
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'Amount must be greater than zero.';
+    END IF;
+
+    IF NULLIF(TRIM(COALESCE(p_payer_display_name, '')), '') IS NULL THEN
+        RAISE EXCEPTION 'Donor or member name is required.';
+    END IF;
+
+    IF NULLIF(TRIM(COALESCE(p_purpose, '')), '') IS NULL THEN
+        RAISE EXCEPTION 'Purpose is required.';
+    END IF;
+
+    PERFORM public.finance_ensure_caller_profile();
+
+    IF v_clean_ref IS NOT NULL THEN
+        SELECT receipt_number INTO v_dup_receipt
+        FROM public.income_transactions
+        WHERE LOWER(TRIM(payment_reference)) = LOWER(v_clean_ref)
+          AND approval_status NOT IN ('rejected', 'cancelled')
+        LIMIT 1;
+        IF v_dup_receipt IS NOT NULL THEN
+            RAISE EXCEPTION 'Duplicate payment reference detected (already recorded on Receipt %).', v_dup_receipt;
+        END IF;
+    END IF;
+
+    v_fin_year := public.finance_fy_for_date(p_transaction_date);
+    IF EXISTS (
+        SELECT 1 FROM public.finance_settings WHERE v_fin_year = ANY(closed_financial_years)
+    ) THEN
+        RAISE EXCEPTION 'Financial year % is closed. Cannot log income for Date Received %.', v_fin_year, p_transaction_date;
+    END IF;
+
+    v_receipt_no := public.finance_next_number('income', v_fin_year);
+
+    IF NOT p_is_member_contribution
+       OR NULLIF(TRIM(COALESCE(p_donor_phone, '')), '') IS NOT NULL
+       OR NULLIF(TRIM(COALESCE(p_donor_email, '')), '') IS NOT NULL THEN
+        INSERT INTO public.donors (
+            donor_type, full_name, organization_name, phone, email, member_id, is_confidential, created_by
+        ) VALUES (
+            COALESCE(NULLIF(TRIM(p_donor_type), ''), CASE WHEN p_is_member_contribution THEN 'member' ELSE 'individual' END),
+            TRIM(p_payer_display_name),
+            NULLIF(TRIM(COALESCE(p_donor_org, '')), ''),
+            NULLIF(TRIM(COALESCE(p_donor_phone, '')), ''),
+            NULLIF(TRIM(COALESCE(p_donor_email, '')), ''),
+            p_member_id,
+            true,
+            v_uid
+        )
+        RETURNING id INTO v_donor_id;
+    END IF;
+
+    v_status := CASE WHEN p_submit_immediately = false THEN 'draft' ELSE 'submitted' END;
+
+    INSERT INTO public.income_transactions (
+        receipt_number, transaction_date, financial_year, fund_id, income_category_id, project_id,
+        donor_id, member_id, payer_display_name, contribution_month, is_member_contribution,
+        amount, payment_mode, payment_reference, deposit_bank_account_id, purpose, description,
+        received_by, approval_status, is_published, created_by
+    ) VALUES (
+        v_receipt_no, p_transaction_date, v_fin_year, p_fund_id, p_income_category_id, p_project_id,
+        v_donor_id, p_member_id, TRIM(p_payer_display_name), NULLIF(TRIM(COALESCE(p_contribution_month, '')), ''),
+        COALESCE(p_is_member_contribution, false), p_amount, p_payment_mode, v_clean_ref, p_deposit_bank_account_id,
+        TRIM(p_purpose), NULLIF(TRIM(COALESCE(p_description, '')), ''),
+        v_uid, v_status, COALESCE(p_is_published, false), v_uid
+    )
+    RETURNING * INTO v_row;
+
+    INSERT INTO public.finance_approvals (
+        entity_type, entity_id, approval_stage, action, actor_id, remarks
+    ) VALUES (
+        'income', v_row.id, 1, 'submitted', v_uid, 'Income entry ' || v_receipt_no || ' logged'
+    );
+
+    PERFORM public.finance_write_audit(
+        'income_created', 'income_transactions', v_row.id::TEXT,
+        NULL, jsonb_build_object('receipt_number', v_receipt_no, 'amount', p_amount, 'status', v_status),
+        'Income entry logged'
+    );
+
+    RETURN to_jsonb(v_row);
+END;
+$$;
+
+-- Atomic RPC 8: Create Expenditure Request
+CREATE OR REPLACE FUNCTION public.finance_create_expense_request(
+    p_expense_date DATE,
+    p_fund_id UUID,
+    p_expense_category_id UUID,
+    p_vendor_name TEXT,
+    p_purpose TEXT,
+    p_amount_requested NUMERIC,
+    p_project_id UUID DEFAULT NULL,
+    p_resolution_id TEXT DEFAULT NULL,
+    p_description TEXT DEFAULT NULL,
+    p_payment_mode TEXT DEFAULT 'UPI',
+    p_bill_number TEXT DEFAULT NULL,
+    p_is_published BOOLEAN DEFAULT true,
+    p_submit_now BOOLEAN DEFAULT true
+)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_fin_year TEXT;
+    v_yr_num INTEGER;
+    v_mo_num INTEGER;
+    v_exp_no TEXT;
+    v_status TEXT;
+    v_row public.expense_transactions%ROWTYPE;
+BEGIN
+    IF v_uid IS NULL OR NOT public.is_finance_officer_or_admin() THEN
+        RAISE EXCEPTION 'Unauthorized: Finance Officer or Finance Admin access is required to record expenses.';
+    END IF;
+
+    IF p_amount_requested IS NULL OR p_amount_requested <= 0 THEN
+        RAISE EXCEPTION 'Requested amount must be greater than zero.';
+    END IF;
+
+    PERFORM public.finance_ensure_caller_profile();
+
+    v_fin_year := public.finance_fy_for_date(p_expense_date);
+    IF EXISTS (
+        SELECT 1 FROM public.finance_settings WHERE v_fin_year = ANY(closed_financial_years)
+    ) THEN
+        RAISE EXCEPTION 'Financial year % is closed. Cannot create expense request for date %.', v_fin_year, p_expense_date;
+    END IF;
+
+    v_exp_no := public.finance_next_number('expense', v_fin_year);
+    v_status := CASE WHEN p_submit_now THEN 'submitted' ELSE 'draft' END;
+
+    INSERT INTO public.expense_transactions (
+        expense_number, project_id, fund_id, expense_category_id, resolution_id, requested_by,
+        vendor_name, purpose, description, amount_requested, expense_date, financial_year,
+        payment_mode, bill_number, status, is_published
+    ) VALUES (
+        v_exp_no, p_project_id, p_fund_id, p_expense_category_id, NULLIF(TRIM(COALESCE(p_resolution_id, '')), ''), v_uid,
+        TRIM(p_vendor_name), TRIM(p_purpose), NULLIF(TRIM(COALESCE(p_description, '')), ''), p_amount_requested,
+        p_expense_date, v_fin_year, COALESCE(NULLIF(TRIM(p_payment_mode), ''), 'UPI'),
+        NULLIF(TRIM(COALESCE(p_bill_number, '')), ''), v_status, COALESCE(p_is_published, false)
+    )
+    RETURNING * INTO v_row;
+
+    IF p_submit_now THEN
+        INSERT INTO public.finance_approvals (
+            entity_type, entity_id, approval_stage, action, actor_id, remarks
+        ) VALUES (
+            'expense', v_row.id, 1, 'submitted', v_uid, 'Submitted expenditure request ' || v_exp_no
+        );
+    END IF;
+
+    PERFORM public.finance_write_audit(
+        'expense_created', 'expense_transactions', v_row.id::TEXT,
+        NULL, jsonb_build_object('expense_number', v_exp_no, 'amount_requested', p_amount_requested, 'status', v_status),
+        'Expenditure request created'
+    );
+
+    RETURN to_jsonb(v_row);
+END;
+$$;
+
+-- Atomic RPC 9: Toggle public transparency flag safely on any income/expense row
+CREATE OR REPLACE FUNCTION public.finance_toggle_publish(
+    p_kind TEXT,
+    p_id UUID,
+    p_published BOOLEAN
+)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+BEGIN
+    IF v_uid IS NULL OR NOT public.is_finance_officer_or_admin() THEN
+        RAISE EXCEPTION 'Unauthorized: Finance staff access required.';
+    END IF;
+
+    IF p_kind = 'income' THEN
+        UPDATE public.income_transactions
+        SET is_published = p_published, updated_at = NOW()
+        WHERE id = p_id;
+    ELSIF p_kind = 'expense' THEN
+        UPDATE public.expense_transactions
+        SET is_published = p_published, updated_at = NOW()
+        WHERE id = p_id;
+    ELSE
+        RAISE EXCEPTION 'Unsupported transaction kind: %', p_kind;
+    END IF;
+
+    RETURN jsonb_build_object('success', true, 'is_published', p_published);
+END;
+$$;
+
 -- ==============================================================================
 -- MIGRATION 004: PRIVATE STORAGE BUCKET & ROW LEVEL SECURITY (RLS)
 -- ==============================================================================
@@ -1537,7 +1952,7 @@ DROP POLICY IF EXISTS "fin_perms_read" ON public.finance_permissions;
 CREATE POLICY "fin_perms_read" ON public.finance_permissions FOR SELECT TO authenticated USING (public.is_phdy_member_or_above());
 
 DROP POLICY IF EXISTS "fin_roles_read" ON public.finance_user_roles;
-CREATE POLICY "fin_roles_read" ON public.finance_user_roles FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_finance_admin());
+CREATE POLICY "fin_roles_read" ON public.finance_user_roles FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_finance_officer_or_admin());
 DROP POLICY IF EXISTS "fin_roles_admin_write" ON public.finance_user_roles;
 CREATE POLICY "fin_roles_admin_write" ON public.finance_user_roles FOR ALL TO authenticated
 USING (public.is_finance_admin() AND user_id <> auth.uid())
@@ -1619,6 +2034,10 @@ CREATE POLICY "fin_transfers_read" ON public.fund_transfers FOR SELECT TO authen
 USING (public.is_finance_officer_or_admin() OR (public.is_phdy_member_or_above() AND status = 'posted'));
 DROP POLICY IF EXISTS "fin_transfers_write" ON public.fund_transfers;
 CREATE POLICY "fin_transfers_write" ON public.fund_transfers FOR INSERT TO authenticated WITH CHECK (public.is_finance_officer_or_admin());
+DROP POLICY IF EXISTS "fin_transfers_update" ON public.fund_transfers;
+CREATE POLICY "fin_transfers_update" ON public.fund_transfers FOR UPDATE TO authenticated
+USING (public.is_finance_officer_or_admin() AND status IN ('draft', 'submitted'))
+WITH CHECK (public.is_finance_officer_or_admin());
 
 DROP POLICY IF EXISTS "fin_income_read" ON public.income_transactions;
 CREATE POLICY "fin_income_read" ON public.income_transactions FOR SELECT TO authenticated
@@ -1631,7 +2050,7 @@ DROP POLICY IF EXISTS "fin_income_insert" ON public.income_transactions;
 CREATE POLICY "fin_income_insert" ON public.income_transactions FOR INSERT TO authenticated WITH CHECK (public.is_finance_officer_or_admin());
 DROP POLICY IF EXISTS "fin_income_update" ON public.income_transactions;
 CREATE POLICY "fin_income_update" ON public.income_transactions FOR UPDATE TO authenticated
-USING (public.is_finance_officer_or_admin() AND approval_status IN ('draft', 'returned', 'submitted'))
+USING (public.is_finance_officer_or_admin())
 WITH CHECK (public.is_finance_officer_or_admin());
 
 DROP POLICY IF EXISTS "fin_receipts_read" ON public.income_receipts;
@@ -1649,7 +2068,7 @@ DROP POLICY IF EXISTS "fin_expense_insert" ON public.expense_transactions;
 CREATE POLICY "fin_expense_insert" ON public.expense_transactions FOR INSERT TO authenticated WITH CHECK (public.is_finance_officer_or_admin());
 DROP POLICY IF EXISTS "fin_expense_update" ON public.expense_transactions;
 CREATE POLICY "fin_expense_update" ON public.expense_transactions FOR UPDATE TO authenticated
-USING (public.is_finance_officer_or_admin() AND status IN ('draft', 'returned', 'submitted'))
+USING (public.is_finance_officer_or_admin())
 WITH CHECK (public.is_finance_officer_or_admin());
 
 DROP POLICY IF EXISTS "fin_attach_read" ON public.finance_attachments;
@@ -1664,6 +2083,8 @@ USING (public.is_finance_officer_or_admin()) WITH CHECK (public.is_finance_offic
 
 DROP POLICY IF EXISTS "fin_approvals_read" ON public.finance_approvals;
 CREATE POLICY "fin_approvals_read" ON public.finance_approvals FOR SELECT TO authenticated USING (public.is_finance_officer_or_admin());
+DROP POLICY IF EXISTS "fin_approvals_insert" ON public.finance_approvals;
+CREATE POLICY "fin_approvals_insert" ON public.finance_approvals FOR INSERT TO authenticated WITH CHECK (public.is_finance_officer_or_admin());
 
 DROP POLICY IF EXISTS "fin_recon_staff" ON public.bank_reconciliations;
 CREATE POLICY "fin_recon_staff" ON public.bank_reconciliations FOR ALL TO authenticated
@@ -1806,12 +2227,36 @@ VALUES
     ('PRJ-004', 4, 'Drinking Water & Community Borewell Care', 'Clean drinking water access, sanitation maintenance, and youth welfare support.', 'Provide clean and reliable drinking water facilities.', 25000, (SELECT id FROM public.funds WHERE fund_code = 'FND-002'), 'active')
 ON CONFLICT (project_code) DO NOTHING;
 
--- 9. Auto-assign existing portal admins as finance_admin
+-- 9. Backfill missing profiles & auto-assign portal + designated admins as finance_admin
+INSERT INTO public.profiles (id, full_name, email, is_admin, status)
+SELECT
+    u.id,
+    COALESCE(
+        NULLIF(BTRIM(u.raw_user_meta_data ->> 'full_name'), ''),
+        NULLIF(BTRIM(u.raw_user_meta_data ->> 'name'), ''),
+        NULLIF(split_part(COALESCE(u.email, ''), '@', 1), ''),
+        'PHDY Member'
+    ),
+    COALESCE(u.email, ''),
+    LOWER(COALESCE(u.email, '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'),
+    'active'
+FROM auth.users u
+LEFT JOIN public.profiles p ON p.id = u.id
+WHERE p.id IS NULL
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE public.profiles
+SET is_admin = true, status = 'active', updated_at = NOW()
+WHERE LOWER(COALESCE(email, '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org')
+  AND (is_admin IS DISTINCT FROM true OR status IS DISTINCT FROM 'active');
+
 INSERT INTO public.finance_user_roles (user_id, role, is_active)
 SELECT id, 'finance_admin', true
 FROM public.profiles
-WHERE is_admin = true AND status = 'active'
-ON CONFLICT (user_id) DO NOTHING;
+WHERE (is_admin = true OR LOWER(COALESCE(email, '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'))
+  AND status = 'active'
+ON CONFLICT (user_id) DO UPDATE
+SET role = 'finance_admin', is_active = true, updated_at = NOW();
 
 -- 10. Non-destructive forward backfill from existing phdy_fund_transactions -> normalized tables
 DO $$
@@ -1860,7 +2305,10 @@ BEGIN
             WHEN v_row.transaction_date::TEXT ~ '^\d{4}-\d{2}-\d{2}$' THEN (v_row.transaction_date::TEXT)::DATE
             ELSE COALESCE(v_row.created_at::DATE, CURRENT_DATE)
         END;
-        v_fy := COALESCE(NULLIF(TRIM(v_row.financial_year::TEXT), ''), '2025-26');
+        v_fy := CASE
+            WHEN v_row.transaction_date::TEXT ~ '^\d{4}-\d{2}-\d{2}$' THEN public.finance_fy_for_date(v_tx_date)
+            ELSE COALESCE(NULLIF(TRIM(v_row.financial_year::TEXT), ''), public.finance_fy_for_date(v_tx_date))
+        END;
         v_receipt_no := public.finance_next_number('income', v_fy);
 
         SELECT id INTO v_member_id FROM public.members WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(COALESCE(v_row.contributor_or_payee::TEXT, ''))) LIMIT 1;
@@ -1913,7 +2361,10 @@ BEGIN
             WHEN v_row.transaction_date::TEXT ~ '^\d{4}-\d{2}-\d{2}$' THEN (v_row.transaction_date::TEXT)::DATE
             ELSE COALESCE(v_row.created_at::DATE, CURRENT_DATE)
         END;
-        v_fy := COALESCE(NULLIF(TRIM(v_row.financial_year::TEXT), ''), '2025-26');
+        v_fy := CASE
+            WHEN v_row.transaction_date::TEXT ~ '^\d{4}-\d{2}-\d{2}$' THEN public.finance_fy_for_date(v_tx_date)
+            ELSE COALESCE(NULLIF(TRIM(v_row.financial_year::TEXT), ''), public.finance_fy_for_date(v_tx_date))
+        END;
         v_exp_no := public.finance_next_number('expense', v_fy);
 
         INSERT INTO public.expense_transactions (
@@ -1944,6 +2395,28 @@ BEGIN
 
         UPDATE public.expense_transactions SET journal_entry_id = v_je_id WHERE id = v_new_id;
     END LOOP;
+
+    -- One-time idempotent repair: sync financial_year strictly from Date Received / Expense Date / Transfer Date / Journal Date
+    PERFORM set_config('phdy.finance_rpc', '1', true);
+
+    UPDATE public.income_transactions
+    SET financial_year = public.finance_fy_for_date(transaction_date)
+    WHERE (legacy_tx_id IS NULL OR contribution_month IS NULL)
+      AND financial_year IS DISTINCT FROM public.finance_fy_for_date(transaction_date);
+
+    UPDATE public.expense_transactions
+    SET financial_year = public.finance_fy_for_date(CASE WHEN status = 'paid' AND payment_date IS NOT NULL THEN payment_date ELSE expense_date END)
+    WHERE financial_year IS DISTINCT FROM public.finance_fy_for_date(CASE WHEN status = 'paid' AND payment_date IS NOT NULL THEN payment_date ELSE expense_date END);
+
+    UPDATE public.fund_transfers
+    SET financial_year = public.finance_fy_for_date(transfer_date)
+    WHERE financial_year IS DISTINCT FROM public.finance_fy_for_date(transfer_date);
+
+    UPDATE public.journal_entries
+    SET financial_year = public.finance_fy_for_date(entry_date)
+    WHERE financial_year IS DISTINCT FROM public.finance_fy_for_date(entry_date);
+
+    PERFORM set_config('phdy.finance_rpc', '0', true);
 END $$;
 
 -- Enable Realtime on primary finance tables
