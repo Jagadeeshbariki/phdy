@@ -260,16 +260,18 @@ export const testSupabaseConnection = async (customUrl?: string, customKey?: str
 
   // 2. Test Tables Accessibility
   const tablesToTest = [
-    'phdy_fund_transactions',
+    'profiles',
+    'members',
     'membership_requests',
-    'members_directory',
-    'village_panchayat_accounting',
-    'landmarks'
+    'phdy_fund_transactions',
+    'phdy_resolutions',
+    'landmarks',
+    'village_gis_layers'
   ];
 
   for (const tableName of tablesToTest) {
     try {
-      const { data, count, error } = await testClient
+      const { count, error } = await testClient
         .from(tableName)
         .select('*', { count: 'exact', head: true });
 
@@ -299,7 +301,7 @@ export const testSupabaseConnection = async (customUrl?: string, customKey?: str
   }
 
   // 3. Test Storage Buckets
-  const bucketsToTest = ['phdy-receipts', 'member-photos'];
+  const bucketsToTest = ['phdy-receipts', 'membership-photos'];
   for (const bucketName of bucketsToTest) {
     try {
       const { data: bucket, error } = await testClient.storage.getBucket(bucketName);
@@ -403,26 +405,45 @@ if (typeof window !== 'undefined') {
 }
 
 // ============================================================================
-// 1. PHDY INTERNAL TREASURY & FUNDS SERVICE
+// 1. PHDY INTERNAL REAL-TIME TREASURY, RESOLUTIONS & FUNDS SERVICE
 // ============================================================================
 export const phdyFundsService = {
-  // Fetch all transactions ordered by date descending
-  async getTransactions() {
-    if (!isSupabaseConfigured()) return null;
+  // Check whether accounting & resolution tables exist in Supabase
+  async checkSchemaReady(): Promise<{ fundsReady: boolean; resolutionsReady: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) return { fundsReady: false, resolutionsReady: false, error: 'Supabase not configured' };
+    try {
+      const [fundsRes, resRes] = await Promise.all([
+        supabase.from('phdy_fund_transactions').select('id', { count: 'exact', head: true }),
+        supabase.from('phdy_resolutions').select('id', { count: 'exact', head: true }),
+      ]);
+      return {
+        fundsReady: !fundsRes.error,
+        resolutionsReady: !resRes.error,
+        error: fundsRes.error?.message || resRes.error?.message,
+      };
+    } catch (err: any) {
+      return { fundsReady: false, resolutionsReady: false, error: err?.message };
+    }
+  },
+
+  // Fetch all transactions ordered by created_at / transaction_date descending
+  async getTransactions(): Promise<{ rows: any[] | null; tableExists: boolean; error?: string }> {
+    if (!isSupabaseConfigured()) return { rows: null, tableExists: false };
     try {
       const { data, error } = await supabase
         .from('phdy_fund_transactions')
         .select('*')
-        .order('transaction_date', { ascending: false });
+        .order('created_at', { ascending: false });
 
       if (error) {
+        const missing = error.message?.toLowerCase().includes('schema cache') || error.code === '42P01';
         console.warn('[Supabase] Error fetching transactions:', error.message);
-        return null;
+        return { rows: null, tableExists: !missing, error: error.message };
       }
-      return data;
+      return { rows: data || [], tableExists: true };
     } catch (err: any) {
       console.warn('[Supabase] Exception in getTransactions:', err.message);
-      return null;
+      return { rows: null, tableExists: false, error: err.message };
     }
   },
 
@@ -437,15 +458,20 @@ export const phdyFundsService = {
     category?: string;
     payment_mode?: string;
     receipt_voucher_url?: string;
+    voucher_no?: string;
+    resolution_id?: string;
+    resolution_title?: string;
+    financial_year?: string;
     balance_after?: number;
     notes?: string;
+    created_by?: string;
   }) {
     if (!isSupabaseConfigured()) {
-      throw new Error('Supabase is not configured yet. Please configure VITE_SUPABASE_URL.');
+      throw new Error('Supabase is not configured yet.');
     }
     const { data, error } = await supabase
       .from('phdy_fund_transactions')
-      .insert([tx])
+      .upsert([tx], { onConflict: 'id' })
       .select()
       .single();
 
@@ -453,18 +479,122 @@ export const phdyFundsService = {
     return data;
   },
 
+  // Update an existing fund transaction
+  async updateTransaction(id: string, patch: Record<string, any>) {
+    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.');
+    const { data, error } = await supabase
+      .from('phdy_fund_transactions')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  },
+
+  // Bulk seed baseline transactions into Supabase
+  async seedTransactions(records: Array<{
+    id: string;
+    transaction_date: string;
+    contributor_or_payee: string;
+    type: 'Credit' | 'Debit';
+    amount: number;
+    purpose: string;
+    category?: string;
+    payment_mode?: string;
+    receipt_voucher_url?: string;
+    voucher_no?: string;
+    resolution_id?: string;
+    resolution_title?: string;
+    financial_year?: string;
+    notes?: string;
+  }>) {
+    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.');
+    const chunkSize = 200;
+    for (let i = 0; i < records.length; i += chunkSize) {
+      const chunk = records.slice(i, i + chunkSize);
+      const { error } = await supabase
+        .from('phdy_fund_transactions')
+        .upsert(chunk, { onConflict: 'id' });
+      if (error) throw error;
+    }
+    return true;
+  },
+
   // Delete a fund transaction
   async deleteTransaction(id: string) {
     if (!isSupabaseConfigured()) return false;
+    const { error } = await supabase
+      .from('phdy_fund_transactions')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  // Fetch Resolutions from Supabase
+  async getResolutions(): Promise<{ rows: any[] | null; tableExists: boolean }> {
+    if (!isSupabaseConfigured()) return { rows: null, tableExists: false };
     try {
-      const { error } = await supabase
-        .from('phdy_fund_transactions')
-        .delete()
-        .eq('id', id);
-      return !error;
+      const { data, error } = await supabase
+        .from('phdy_resolutions')
+        .select('*')
+        .order('resolution_date', { ascending: false });
+      if (error) {
+        const missing = error.message?.toLowerCase().includes('schema cache') || error.code === '42P01';
+        return { rows: null, tableExists: !missing };
+      }
+      return { rows: data || [], tableExists: true };
     } catch {
-      return false;
+      return { rows: null, tableExists: false };
     }
+  },
+
+  // Add or update a Resolution
+  async upsertResolution(res: {
+    id: string;
+    title: string;
+    resolution_date: string;
+    summary: string;
+    passed_by?: string;
+    status?: string;
+    approved_budget?: number;
+  }) {
+    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.');
+    const { data, error } = await supabase
+      .from('phdy_resolutions')
+      .upsert([res], { onConflict: 'id' })
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  },
+
+  async deleteResolution(id: string) {
+    if (!isSupabaseConfigured()) return false;
+    const { error } = await supabase
+      .from('phdy_resolutions')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  // Subscribe to real-time changes on phdy_fund_transactions, phdy_resolutions & members
+  subscribeToRealtime(onChange: (table: string) => void) {
+    if (!isSupabaseConfigured()) return () => {};
+    const channel = supabase
+      .channel(`phdy-accounting-live-${Date.now()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'phdy_fund_transactions' }, () => onChange('phdy_fund_transactions'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'phdy_resolutions' }, () => onChange('phdy_resolutions'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, () => onChange('members'))
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
   },
 
   // Upload bill / receipt to Supabase Storage bucket 'phdy-receipts'
@@ -494,6 +624,164 @@ export const phdyFundsService = {
       return null;
     }
   }
+};
+
+// ============================================================================
+// 1B. ADMIN USER MANAGEMENT & COMPLETE DB DELETION SERVICE
+// ============================================================================
+export const adminUsersService = {
+  async getAllUsers() {
+    if (!isSupabaseConfigured()) return [];
+    const [profilesRes, membersRes, requestsRes] = await Promise.all([
+      supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+      supabase.from('members').select('id, user_id, full_name, status, membership_number, joined_at'),
+      supabase.from('membership_requests').select('id, user_id, email, status, submitted_at'),
+    ]);
+
+    const profiles = profilesRes.data || [];
+    const members = membersRes.data || [];
+    const requests = requestsRes.data || [];
+
+    const memberUserIds = new Set(
+      members.filter((m: any) => String(m.status || '').toLowerCase() === 'active').map((m: any) => m.user_id).filter(Boolean)
+    );
+    const approvedReqUserIds = new Set(
+      requests.filter((r: any) => String(r.status || '').toLowerCase() === 'approved').map((r: any) => r.user_id).filter(Boolean)
+    );
+
+    const byEmail = new Map<string, any>();
+
+    profiles.forEach((p: any) => {
+      const email = String(p.email || '').toLowerCase().trim();
+      if (!email) return;
+      const isDesignatedAdmin = email === 'vyomanautjagadeesh@gmail.com' || email === 'admin@phdy.org';
+      const role = (p.is_admin || isDesignatedAdmin)
+        ? 'admin'
+        : (memberUserIds.has(p.id) || approvedReqUserIds.has(p.id))
+        ? 'phdy_member'
+        : 'user';
+
+      byEmail.set(email, {
+        id: p.id,
+        name: p.full_name || email.split('@')[0],
+        email,
+        role,
+        joinedDate: (p.created_at || '').split('T')[0] || '',
+        status: p.status === 'blocked' ? 'Blocked' : 'Active',
+        source: 'supabase',
+      });
+    });
+
+    return Array.from(byEmail.values());
+  },
+
+  async deleteUserCompletely(params: { userId?: string; email: string }): Promise<{
+    deletedFromDb: boolean;
+    authDeleted: boolean;
+    message: string;
+    needsSqlSetup?: boolean;
+  }> {
+    const cleanEmail = String(params.email || '').toLowerCase().trim();
+    const targetUserId = params.userId?.trim() || undefined;
+
+    if (!isSupabaseConfigured()) {
+      return {
+        deletedFromDb: false,
+        authDeleted: false,
+        message: 'Supabase is not configured; removed from local list only.',
+      };
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token || '';
+
+    // 1. Try server-side admin delete route (deletes auth.users + public tables if SUPABASE_SERVICE_ROLE_KEY is configured)
+    if (accessToken) {
+      try {
+        const resp = await fetch('/api/admin/delete-user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ userId: targetUserId, email: cleanEmail }),
+        });
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json?.deleted) {
+            return {
+              deletedFromDb: true,
+              authDeleted: Boolean(json.authDeleted),
+              message: json.authDeleted
+                ? 'User permanently deleted from Authentication and Database.'
+                : 'User records deleted from Database.',
+            };
+          }
+        }
+      } catch (e) {
+        console.warn('[adminUsersService] /api/admin/delete-user notice:', e);
+      }
+    }
+
+    // 2. Try SQL SECURITY DEFINER RPC `admin_delete_user`
+    let rpcSucceeded = false;
+    try {
+      const { error: rpcErr } = await supabase.rpc('admin_delete_user', {
+        target_user_id: targetUserId || null,
+        target_email: cleanEmail || null,
+      });
+      if (!rpcErr) {
+        rpcSucceeded = true;
+      }
+    } catch {}
+
+    // 3. Direct RLS-guarded cleanup across members, membership_requests, and profiles
+    if (targetUserId) {
+      await supabase.from('members').delete().eq('user_id', targetUserId);
+      await supabase.from('membership_requests').delete().eq('user_id', targetUserId);
+      await supabase.from('profiles').delete().eq('id', targetUserId);
+    }
+    if (cleanEmail) {
+      await supabase.from('membership_requests').delete().ilike('email', cleanEmail);
+      await supabase.from('profiles').delete().ilike('email', cleanEmail);
+    }
+
+    // 4. Verify whether profile row is actually gone in Supabase
+    let stillExists = false;
+    try {
+      if (targetUserId) {
+        const { data: checkById } = await supabase.from('profiles').select('id').eq('id', targetUserId).maybeSingle();
+        if (checkById) stillExists = true;
+      }
+      if (!stillExists && cleanEmail) {
+        const { data: checkByEmail } = await supabase.from('profiles').select('id').ilike('email', cleanEmail).maybeSingle();
+        if (checkByEmail) stillExists = true;
+      }
+    } catch {}
+
+    if (stillExists) {
+      // Fallback: attempt to mark status blocked so user cannot log in if DELETE RLS wasn't applied yet
+      if (targetUserId) {
+        await supabase.from('profiles').update({ status: 'blocked' }).eq('id', targetUserId);
+      } else if (cleanEmail) {
+        await supabase.from('profiles').update({ status: 'blocked' }).ilike('email', cleanEmail);
+      }
+      return {
+        deletedFromDb: false,
+        authDeleted: false,
+        needsSqlSetup: true,
+        message: 'Supabase DELETE permission/RPC is not installed yet. Run the updated SQL script in Supabase Diagnostics -> SQL Schema Helper to enable full database & auth deletion.',
+      };
+    }
+
+    return {
+      deletedFromDb: true,
+      authDeleted: rpcSucceeded,
+      message: rpcSucceeded
+        ? 'User permanently deleted from Authentication and Supabase Database.'
+        : 'User deleted from Supabase Database.',
+    };
+  },
 };
 
 // ============================================================================
@@ -558,67 +846,159 @@ export const membershipService = {
     return { success: false, reason: 'unconfigured' };
   },
 
-  // Get active approved members from members table
+  // Get active approved members who registered through the registration form
   async getActiveMembers() {
-    if (!isSupabaseConfigured()) return null;
+    if (!isSupabaseConfigured()) return [];
+    const isPlaceholderName = (val?: string | null): boolean => {
+      const s = String(val || '').trim().toLowerCase();
+      return !s || s === 'phdy member' || s === 'member' || s === 'applicant' || s === 'registered user';
+    };
+
     try {
+      let rows: any[] = [];
       const { data, error } = await supabase
         .from('members')
-        .select('*')
-        .eq('status', 'active');
+        .select('*, profiles:user_id(id, full_name, email, status, is_admin)')
+        .eq('status', 'active')
+        .order('membership_number', { ascending: true });
 
-      if (!error && data) {
-        return data.map(m => ({
-          id: m.id,
-          membership_number: m.membership_number || m.id || '',
-          name: m.full_name || 'Member',
-          role: m.role || 'PHDY Member',
-          qualification: m.qualification || '',
-          date_of_birth: m.date_of_birth || '',
-          joined_at: m.joined_at || m.created_at || '',
-          approved_at: m.approved_at || m.joined_at || m.created_at || '',
-          email: m.email || '',
-          mobile: m.phone || '',
-          photo_url: m.photo_url || '',
-          is_active: true
-        }));
+      if (!error && Array.isArray(data)) {
+        rows = data;
+      } else {
+        const fallback = await supabase
+          .from('members')
+          .select('*')
+          .eq('status', 'active')
+          .order('membership_number', { ascending: true });
+        if (fallback.error || !fallback.data) return [];
+        rows = fallback.data;
       }
+
+      const profilesMap = new Map<string, any>();
+      try {
+        const userIds = Array.from(new Set(rows.map((m) => m.user_id).filter(Boolean)));
+        if (userIds.length > 0) {
+          const { data: profs } = await supabase
+            .from('profiles')
+            .select('id, full_name, email, status, is_admin')
+            .in('id', userIds);
+          if (Array.isArray(profs)) {
+            profs.forEach((p: any) => profilesMap.set(p.id, p));
+          }
+        }
+      } catch {}
+
+      const requestsMap = new Map<string, any>();
+      let allRequestsReadable = false;
+      try {
+        const { data: reqRows, error: reqErr } = await supabase
+          .from('membership_requests')
+          .select('*');
+        if (!reqErr && Array.isArray(reqRows)) {
+          reqRows.forEach((r: any) => {
+            if (r.user_id) requestsMap.set(r.user_id, r);
+          });
+          const { data: sessionData } = await supabase.auth.getSession();
+          const uid = sessionData?.session?.user?.id;
+          if (reqRows.some((r: any) => r.user_id && r.user_id !== uid)) {
+            allRequestsReadable = true;
+          }
+        }
+      } catch {}
+
+      const filtered = rows.filter((m) => {
+        if (!m.user_id || m.user_id === '00000000-0000-0000-0000-000000000001') return false;
+        const memNo = String(m.membership_number || '').trim().toUpperCase();
+        if (!memNo || memNo === 'FOUNDING' || memNo === 'USER' || memNo === 'MEM') return false;
+        if (!memNo.startsWith('PHDY-')) return false;
+        if (allRequestsReadable && !requestsMap.has(m.user_id)) return false;
+        return true;
+      });
+
+      return filtered.map((m) => {
+        const prof = m.profiles || profilesMap.get(m.user_id) || null;
+        const req = requestsMap.get(m.user_id) || null;
+        const email = prof?.email || req?.email || m.email || '';
+        const name = !isPlaceholderName(prof?.full_name)
+          ? String(prof.full_name).trim()
+          : !isPlaceholderName(m.full_name)
+          ? String(m.full_name).trim()
+          : email
+          ? String(email).split('@')[0]
+          : 'PHDY Member';
+
+        return {
+          id: m.id,
+          user_id: m.user_id,
+          membership_number: m.membership_number || m.id || '',
+          name,
+          full_name: name,
+          role: prof?.is_admin ? 'Administrator' : (m.role || 'PHDY Member'),
+          qualification: m.qualification || req?.qualification || '',
+          date_of_birth: m.date_of_birth || req?.date_of_birth || '',
+          reason_to_join: m.reason_to_join || req?.reason_to_join || '',
+          joined_at: m.joined_at || req?.submitted_at || m.approved_at || m.created_at || '',
+          approved_at: m.approved_at || req?.reviewed_at || m.joined_at || m.created_at || '',
+          email,
+          mobile: m.phone || req?.phone || '',
+          phone: m.phone || req?.phone || '',
+          photo_url: m.photo_url || req?.photo_url || '',
+          is_active: true,
+        };
+      });
     } catch {}
 
     return [];
   },
 
-  // Get all membership applications / join requests
+  // Get all membership applications / join requests with applicant profile details
   async getMembershipRequests() {
     if (!isSupabaseConfigured()) return null;
+    const hydrateProfiles = async (rows: any[]) => {
+      const missingIds = Array.from(
+        new Set(rows.filter((r) => !r.profiles && r.user_id).map((r) => r.user_id))
+      );
+      if (missingIds.length === 0) return rows;
+      try {
+        const { data: profs } = await supabase
+          .from('profiles')
+          .select('id, full_name, email, status, is_admin')
+          .in('id', missingIds);
+        if (Array.isArray(profs)) {
+          const map = new Map(profs.map((p: any) => [p.id, p]));
+          return rows.map((r) => ({ ...r, profiles: r.profiles || map.get(r.user_id) || null }));
+        }
+      } catch {}
+      return rows;
+    };
+
     try {
-      // Try with submitted_at
-      let { data, error } = await supabase
+      const { data, error } = await supabase
+        .from('membership_requests')
+        .select('*, profiles:user_id(id, full_name, email, status, is_admin)')
+        .order('submitted_at', { ascending: false });
+
+      if (!error && data) {
+        return await hydrateProfiles(data);
+      }
+
+      const res2 = await supabase
         .from('membership_requests')
         .select('*')
         .order('submitted_at', { ascending: false });
-
-      if (error || !data) {
-        const res2 = await supabase
-          .from('membership_requests')
-          .select('*')
-          .order('created_at', { ascending: false });
-        if (!res2.error && res2.data) {
-          return res2.data;
-        }
-        const res3 = await supabase
-          .from('membership_requests')
-          .select('*');
-        if (!res3.error && res3.data) {
-          return res3.data;
-        }
-        return null;
+      if (!res2.error && res2.data) {
+        return await hydrateProfiles(res2.data);
       }
-      return data;
+
+      const res3 = await supabase.from('membership_requests').select('*');
+      if (!res3.error && res3.data) {
+        return await hydrateProfiles(res3.data);
+      }
+      return null;
     } catch {
       try {
         const { data } = await supabase.from('membership_requests').select('*');
-        return data || null;
+        return data ? await hydrateProfiles(data) : null;
       } catch {
         return null;
       }

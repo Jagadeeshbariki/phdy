@@ -1,8 +1,28 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import MembersList from '../components/MembersList';
+import { membershipService } from '../src/services/membershipService';
 
 const MembersPage: React.FC = () => {
+  const [registeredCount, setRegisteredCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    membershipService
+      .getActiveMembers()
+      .then((list) => {
+        if (mounted) {
+          setRegisteredCount(list.filter((m) => Boolean(m.user_id)).length);
+        }
+      })
+      .catch(() => {
+        if (mounted) setRegisteredCount(0);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   return (
     <div className="animate-fadeIn py-16 px-4 bg-gray-50">
       <div className="max-w-7xl mx-auto">
@@ -12,7 +32,7 @@ const MembersPage: React.FC = () => {
           </h1>
           <div className="w-32 h-2 bg-orange-600 mx-auto rounded-full mb-8"></div>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto leading-relaxed">
-            Meet the passionate individuals of Pedda Harivanam who have come together to build a brighter, more sustainable future for our community.
+            Meet the passionate individuals of Pedda Harivanam who have registered through our official portal to build a brighter, more sustainable future for our community.
           </p>
         </div>
         
@@ -29,12 +49,14 @@ const MembersPage: React.FC = () => {
                   <h2 className="text-3xl font-bold text-gray-800 tracking-tight">Collective Strength</h2>
               </div>
               <p className="text-gray-600 text-lg leading-relaxed mb-6">
-                  PHDY is built on the principle that "Village growth starts with youth empowerment." Our members come from diverse backgrounds, including B.Tech graduates, MBAs, and dedicated students, all united by a single mission.
+                  PHDY is built on the principle that "Village growth starts with youth empowerment." Our officially registered members come from diverse backgrounds, all united by a single mission.
               </p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="p-4 bg-orange-50 rounded-2xl border border-orange-100 text-center">
-                  <span className="block text-2xl font-black text-orange-600">30+</span>
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Active Members</span>
+                  <span className="block text-2xl font-black text-orange-600 tabular-nums">
+                    {registeredCount !== null ? registeredCount : '—'}
+                  </span>
+                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Registered Members</span>
                 </div>
                 <div className="p-4 bg-orange-50 rounded-2xl border border-orange-100 text-center">
                   <span className="block text-2xl font-black text-orange-600">100%</span>

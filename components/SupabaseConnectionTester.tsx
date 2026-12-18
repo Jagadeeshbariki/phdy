@@ -43,131 +43,153 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 2. PHDY Internal Fund Transactions
-CREATE TABLE IF NOT EXISTS phdy_fund_transactions (
+-- 2. Admin Helper & User Deletion RPC
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.profiles
+        WHERE id = auth.uid()
+          AND is_admin = true
+          AND status = 'active'
+    ) OR LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_delete_user(target_user_id UUID DEFAULT NULL, target_email TEXT DEFAULT NULL)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_caller_email TEXT := LOWER(COALESCE(auth.jwt() ->> 'email', ''));
+    v_resolved_uid UUID := target_user_id;
+    v_clean_email TEXT := LOWER(TRIM(COALESCE(target_email, '')));
+BEGIN
+    IF v_caller_id IS NULL OR NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Permission denied: Administrator privileges required.';
+    END IF;
+
+    IF v_resolved_uid IS NULL AND v_clean_email <> '' THEN
+        SELECT id INTO v_resolved_uid FROM public.profiles WHERE LOWER(email) = v_clean_email LIMIT 1;
+    END IF;
+    IF v_resolved_uid IS NULL AND v_clean_email <> '' THEN
+        SELECT id INTO v_resolved_uid FROM auth.users WHERE LOWER(email) = v_clean_email LIMIT 1;
+    END IF;
+
+    IF (v_resolved_uid IS NOT NULL AND v_resolved_uid = v_caller_id) OR (v_clean_email <> '' AND v_clean_email = v_caller_email) THEN
+        RAISE EXCEPTION 'Administrators cannot delete their own account.';
+    END IF;
+
+    IF v_resolved_uid IS NOT NULL THEN
+        DELETE FROM public.members WHERE user_id = v_resolved_uid;
+        DELETE FROM public.membership_requests WHERE user_id = v_resolved_uid;
+        DELETE FROM public.profiles WHERE id = v_resolved_uid;
+    END IF;
+    IF v_clean_email <> '' THEN
+        DELETE FROM public.membership_requests WHERE LOWER(email) = v_clean_email;
+        DELETE FROM public.profiles WHERE LOWER(email) = v_clean_email;
+    END IF;
+    IF v_resolved_uid IS NOT NULL THEN
+        DELETE FROM auth.users WHERE id = v_resolved_uid;
+    END IF;
+
+    RETURN jsonb_build_object('success', true, 'deleted_user_id', v_resolved_uid, 'deleted_email', v_clean_email);
+END;
+$$;
+
+-- 3. PHDY Executive Resolutions & Meeting Minutes
+CREATE TABLE IF NOT EXISTS public.phdy_resolutions (
     id VARCHAR(50) PRIMARY KEY,
-    transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    title TEXT NOT NULL,
+    resolution_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    summary TEXT NOT NULL,
+    passed_by TEXT DEFAULT 'Executive Committee',
+    status VARCHAR(40) DEFAULT 'Approved',
+    approved_budget NUMERIC(12, 2),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. PHDY Internal Real-Time Fund Transactions & Withdrawals Ledger
+CREATE TABLE IF NOT EXISTS public.phdy_fund_transactions (
+    id VARCHAR(50) PRIMARY KEY,
+    transaction_date TEXT NOT NULL,
     contributor_or_payee VARCHAR(255) NOT NULL,
     type VARCHAR(10) NOT NULL CHECK (type IN ('Credit', 'Debit')),
-    amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
     purpose TEXT NOT NULL,
     category VARCHAR(100) DEFAULT 'General',
-    payment_mode VARCHAR(50) DEFAULT 'UPI / Online',
+    payment_mode VARCHAR(50) DEFAULT 'UPI',
     receipt_voucher_url TEXT,
+    voucher_no VARCHAR(80),
+    resolution_id VARCHAR(50),
+    resolution_title TEXT,
+    financial_year VARCHAR(20),
     balance_after NUMERIC(12, 2),
     notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Membership Join Requests & Directory
-CREATE TABLE IF NOT EXISTS membership_requests (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    full_name VARCHAR(255) NOT NULL,
-    phone VARCHAR(20) NOT NULL,
-    email VARCHAR(255),
-    education VARCHAR(255),
-    address TEXT,
-    motivation TEXT,
-    photo_url TEXT,
-    status VARCHAR(50) DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
-    submitted_at TIMESTAMPTZ DEFAULT NOW()
-);
+-- 5. Enable Row Level Security & Policies
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "profiles_delete_admin" ON public.profiles;
+CREATE POLICY "profiles_delete_admin" ON public.profiles FOR DELETE TO authenticated USING (public.is_admin() AND auth.uid() <> id);
 
-CREATE TABLE IF NOT EXISTS members_directory (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR(255) NOT NULL,
-    role VARCHAR(100) DEFAULT 'Active Member',
-    qualification VARCHAR(255),
-    mobile VARCHAR(20),
-    photo_url TEXT,
-    is_active BOOLEAN DEFAULT TRUE,
-    display_order INT DEFAULT 99,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
+ALTER TABLE public.membership_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "requests_delete_admin" ON public.membership_requests;
+CREATE POLICY "requests_delete_admin" ON public.membership_requests FOR DELETE TO authenticated USING (public.is_admin());
 
--- 4. Village Panchayat Accounting (eGramSwaraj Vouchers)
-CREATE TABLE IF NOT EXISTS village_panchayat_accounting (
-    id SERIAL PRIMARY KEY,
-    financial_year VARCHAR(20) NOT NULL,
-    month VARCHAR(20) NOT NULL,
-    type VARCHAR(20) NOT NULL CHECK (type IN ('Income', 'Expenditure')),
-    description TEXT NOT NULL,
-    voucher_id VARCHAR(100),
-    pdf_url TEXT,
-    amount NUMERIC(12, 2) DEFAULT 0,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
+ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "members_admin_all" ON public.members;
+CREATE POLICY "members_admin_all" ON public.members FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- 5. Village GIS Landmarks (PostGIS)
-CREATE TABLE IF NOT EXISTS landmarks (
-    id VARCHAR(50) PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    type VARCHAR(100),
-    category VARCHAR(100),
-    latitude DOUBLE PRECISION NOT NULL,
-    longitude DOUBLE PRECISION NOT NULL,
-    geom geometry(Point, 4326),
-    properties JSONB DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
+ALTER TABLE public.phdy_resolutions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "resolutions_select_all" ON public.phdy_resolutions;
+CREATE POLICY "resolutions_select_all" ON public.phdy_resolutions FOR SELECT TO authenticated, anon USING (true);
+DROP POLICY IF EXISTS "resolutions_admin_all" ON public.phdy_resolutions;
+CREATE POLICY "resolutions_admin_all" ON public.phdy_resolutions FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- Auto-sync geom from latitude & longitude
-CREATE OR REPLACE FUNCTION sync_landmark_geom()
-RETURNS TRIGGER AS $$
+ALTER TABLE public.phdy_fund_transactions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "funds_admin_all" ON public.phdy_fund_transactions;
+CREATE POLICY "funds_admin_all" ON public.phdy_fund_transactions FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- 6. Storage Buckets (membership-photos & phdy-receipts)
+INSERT INTO storage.buckets (id, name, public) VALUES ('membership-photos', 'membership-photos', true) ON CONFLICT (id) DO UPDATE SET public = true;
+INSERT INTO storage.buckets (id, name, public) VALUES ('phdy-receipts', 'phdy-receipts', true) ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Admin upload phdy receipts" ON storage.objects;
+CREATE POLICY "Admin upload phdy receipts" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'phdy-receipts' AND public.is_admin());
+DROP POLICY IF EXISTS "Admin view phdy receipts" ON storage.objects;
+CREATE POLICY "Admin view phdy receipts" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'phdy-receipts' AND public.is_admin());
+
+-- 7. Enable Supabase Realtime
+DO $$
 BEGIN
-    NEW.geom := ST_SetSRID(ST_MakePoint(NEW.longitude, NEW.latitude), 4326);
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'phdy_fund_transactions') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.phdy_fund_transactions;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'phdy_resolutions') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.phdy_resolutions;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = 'members') THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.members;
+    END IF;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
 
-DROP TRIGGER IF EXISTS trg_sync_landmark_geom ON landmarks;
-CREATE TRIGGER trg_sync_landmark_geom
-BEFORE INSERT OR UPDATE ON landmarks
-FOR EACH ROW EXECUTE FUNCTION sync_landmark_geom();
-
--- 6. GRANT PERMISSIONS & ROW LEVEL SECURITY (RLS) POLICIES
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
-
--- Enable RLS and setup public access policies for form submissions and records:
-ALTER TABLE membership_requests ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public Insert membership_requests" ON membership_requests;
-DROP POLICY IF EXISTS "Public Read membership_requests" ON membership_requests;
-DROP POLICY IF EXISTS "Public Update membership_requests" ON membership_requests;
-DROP POLICY IF EXISTS "Public Delete membership_requests" ON membership_requests;
-CREATE POLICY "Public Insert membership_requests" ON membership_requests FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "Public Read membership_requests" ON membership_requests FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "Public Update membership_requests" ON membership_requests FOR UPDATE TO anon, authenticated USING (true);
-CREATE POLICY "Public Delete membership_requests" ON membership_requests FOR DELETE TO anon, authenticated USING (true);
-
-ALTER TABLE phdy_fund_transactions ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public Insert phdy_fund_transactions" ON phdy_fund_transactions;
-DROP POLICY IF EXISTS "Public Read phdy_fund_transactions" ON phdy_fund_transactions;
-DROP POLICY IF EXISTS "Public Update phdy_fund_transactions" ON phdy_fund_transactions;
-DROP POLICY IF EXISTS "Public Delete phdy_fund_transactions" ON phdy_fund_transactions;
-CREATE POLICY "Public Insert phdy_fund_transactions" ON phdy_fund_transactions FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "Public Read phdy_fund_transactions" ON phdy_fund_transactions FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "Public Update phdy_fund_transactions" ON phdy_fund_transactions FOR UPDATE TO anon, authenticated USING (true);
-CREATE POLICY "Public Delete phdy_fund_transactions" ON phdy_fund_transactions FOR DELETE TO anon, authenticated USING (true);
-
-ALTER TABLE members_directory ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public Insert members_directory" ON members_directory;
-DROP POLICY IF EXISTS "Public Read members_directory" ON members_directory;
-DROP POLICY IF EXISTS "Public Update members_directory" ON members_directory;
-DROP POLICY IF EXISTS "Public Delete members_directory" ON members_directory;
-CREATE POLICY "Public Insert members_directory" ON members_directory FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY "Public Read members_directory" ON members_directory FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "Public Update members_directory" ON members_directory FOR UPDATE TO anon, authenticated USING (true);
-CREATE POLICY "Public Delete members_directory" ON members_directory FOR DELETE TO anon, authenticated USING (true);
-
-ALTER TABLE village_panchayat_accounting ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public Read village_panchayat_accounting" ON village_panchayat_accounting;
-CREATE POLICY "Public Read village_panchayat_accounting" ON village_panchayat_accounting FOR SELECT TO anon, authenticated USING (true);
-
-ALTER TABLE landmarks ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Public Read landmarks" ON landmarks;
-CREATE POLICY "Public Read landmarks" ON landmarks FOR SELECT TO anon, authenticated USING (true);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.profiles, public.members, public.membership_requests, public.phdy_fund_transactions, public.phdy_resolutions TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_delete_user(UUID, TEXT) TO authenticated;
 `;
 
 export const SupabaseConnectionTester: React.FC<SupabaseConnectionTesterProps> = ({ isOpen, onClose }) => {
@@ -377,7 +399,7 @@ export const SupabaseConnectionTester: React.FC<SupabaseConnectionTesterProps> =
                         ? 'Supabase is Connected & Operational!' 
                         : testResult?.configured 
                         ? 'Connected to API, Missing Database Schema' 
-                        : 'Supabase Not Configured (Using Offline / Sheets Fallback)'}
+                        : 'Supabase Not Configured (Offline Fallback Mode)'}
                     </h3>
                     {testResult?.latencyMs ? (
                       <span className="text-xs font-mono bg-white/80 px-2 py-0.5 rounded border border-gray-200 text-gray-600">

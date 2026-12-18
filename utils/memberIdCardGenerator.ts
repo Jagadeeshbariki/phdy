@@ -419,20 +419,13 @@ export async function downloadMemberIdCardPng(data: MemberIdCardData): Promise<v
   ctx.lineTo(width - padX, subDividerY);
   ctx.stroke();
 
-  // Details Grid (2 columns × up to 3 rows)
+  // Details Grid (2 columns × up to 2 rows)
   const fields: { label: string; value: string; accent?: boolean }[] = [
     { label: 'MEMBER ROLE', value: formattedRole, accent: true },
     {
       label: 'JOINED DATE',
       value: formatCardDate(data.joinedDate) || 'Active Member',
     },
-    {
-      label: 'APPROVED DATE',
-      value: formatCardDate(data.approvedDate) || formatCardDate(data.joinedDate) || 'Verified',
-    },
-    ...(data.dateOfBirth
-      ? [{ label: 'DATE OF BIRTH', value: formatCardDate(data.dateOfBirth) }]
-      : []),
     ...(data.qualification
       ? [{ label: 'QUALIFICATION', value: String(data.qualification) }]
       : []),
@@ -441,10 +434,10 @@ export async function downloadMemberIdCardPng(data: MemberIdCardData): Promise<v
 
   const colGap = 28;
   const colW = (rightWidth - colGap) / 2;
-  const rowStartY = subDividerY + 40;
-  const rowHeight = 76;
+  const rowStartY = subDividerY + 46;
+  const rowHeight = 92;
 
-  fields.slice(0, 6).forEach((field, idx) => {
+  fields.slice(0, 4).forEach((field, idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const fx = rightX + col * (colW + colGap);

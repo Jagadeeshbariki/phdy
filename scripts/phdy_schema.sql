@@ -304,6 +304,79 @@ BEGIN
 END;
 $$;
 
+-- 5.3 ADMIN DELETE USER (Deletes from members, membership_requests, profiles, and auth.users)
+CREATE OR REPLACE FUNCTION public.admin_delete_user(target_user_id UUID DEFAULT NULL, target_email TEXT DEFAULT NULL)
+RETURNS JSONB
+SECURITY DEFINER
+SET search_path = public, auth
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_caller_id UUID;
+    v_caller_email TEXT;
+    v_is_allowed BOOLEAN := FALSE;
+    v_resolved_uid UUID;
+    v_clean_email TEXT;
+BEGIN
+    v_caller_id := auth.uid();
+    v_caller_email := LOWER(COALESCE(auth.jwt() ->> 'email', ''));
+    v_clean_email := LOWER(TRIM(COALESCE(target_email, '')));
+
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Authentication required.';
+    END IF;
+
+    v_is_allowed := public.is_admin() OR v_caller_email IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org');
+    IF NOT v_is_allowed THEN
+        RAISE EXCEPTION 'Permission denied: Only administrators can delete users.';
+    END IF;
+
+    v_resolved_uid := target_user_id;
+    IF v_resolved_uid IS NULL AND v_clean_email <> '' THEN
+        SELECT id INTO v_resolved_uid
+        FROM public.profiles
+        WHERE LOWER(email) = v_clean_email
+        LIMIT 1;
+    END IF;
+
+    IF v_resolved_uid IS NULL AND v_clean_email <> '' THEN
+        SELECT id INTO v_resolved_uid
+        FROM auth.users
+        WHERE LOWER(email) = v_clean_email
+        LIMIT 1;
+    END IF;
+
+    IF v_resolved_uid IS NOT NULL AND v_resolved_uid = v_caller_id THEN
+        RAISE EXCEPTION 'Administrators cannot delete their own account.';
+    END IF;
+
+    IF v_clean_email <> '' AND v_clean_email = v_caller_email THEN
+        RAISE EXCEPTION 'Administrators cannot delete their own account.';
+    END IF;
+
+    IF v_resolved_uid IS NOT NULL THEN
+        DELETE FROM public.members WHERE user_id = v_resolved_uid;
+        DELETE FROM public.membership_requests WHERE user_id = v_resolved_uid;
+        DELETE FROM public.profiles WHERE id = v_resolved_uid;
+    END IF;
+
+    IF v_clean_email <> '' THEN
+        DELETE FROM public.membership_requests WHERE LOWER(email) = v_clean_email;
+        DELETE FROM public.profiles WHERE LOWER(email) = v_clean_email;
+    END IF;
+
+    IF v_resolved_uid IS NOT NULL THEN
+        DELETE FROM auth.users WHERE id = v_resolved_uid;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'deleted_user_id', v_resolved_uid,
+        'deleted_email', v_clean_email
+    );
+END;
+$$;
+
 -- ==============================================================================
 -- 6. ROW LEVEL SECURITY (RLS) POLICIES
 -- ==============================================================================
@@ -325,11 +398,17 @@ DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
 CREATE POLICY "profiles_update_own"
 ON public.profiles FOR UPDATE
 TO authenticated
-USING (auth.uid() = id)
+USING (auth.uid() = id OR public.is_admin())
 WITH CHECK (
-    auth.uid() = id
-    AND (is_admin = (SELECT is_admin FROM public.profiles WHERE id = auth.uid()) OR public.is_admin())
+    (auth.uid() = id AND is_admin = (SELECT is_admin FROM public.profiles WHERE id = auth.uid()))
+    OR public.is_admin()
 );
+
+DROP POLICY IF EXISTS "profiles_delete_admin" ON public.profiles;
+CREATE POLICY "profiles_delete_admin"
+ON public.profiles FOR DELETE
+TO authenticated
+USING (public.is_admin() AND auth.uid() <> id);
 
 -- 6.2 MEMBERSHIP REQUESTS RLS
 ALTER TABLE public.membership_requests ENABLE ROW LEVEL SECURITY;
@@ -358,18 +437,21 @@ DROP POLICY IF EXISTS "requests_user_update_own_pending" ON public.membership_re
 CREATE POLICY "requests_user_update_own_pending"
 ON public.membership_requests FOR UPDATE
 TO authenticated
-USING (auth.uid() = user_id AND status = 'pending')
+USING ((auth.uid() = user_id AND status = 'pending') OR public.is_admin())
 WITH CHECK (
-    auth.uid() = user_id 
-    AND status = 'pending'
-    AND reviewed_at IS NULL
-    AND reviewed_by IS NULL
+    (auth.uid() = user_id AND status = 'pending' AND reviewed_at IS NULL AND reviewed_by IS NULL)
+    OR public.is_admin()
 );
+
+DROP POLICY IF EXISTS "requests_delete_admin" ON public.membership_requests;
+CREATE POLICY "requests_delete_admin"
+ON public.membership_requests FOR DELETE
+TO authenticated
+USING (public.is_admin());
 
 -- 6.3 MEMBERS RLS
 ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
 
--- Approved members are readable by authenticated users and visitors (directory view)
 DROP POLICY IF EXISTS "members_select_active" ON public.members;
 CREATE POLICY "members_select_active"
 ON public.members FOR SELECT
@@ -380,7 +462,6 @@ USING (
     OR public.is_admin()
 );
 
--- Only admins or SECURITY DEFINER functions can manage members
 DROP POLICY IF EXISTS "members_admin_all" ON public.members;
 CREATE POLICY "members_admin_all"
 ON public.members FOR ALL
@@ -389,15 +470,100 @@ USING (public.is_admin())
 WITH CHECK (public.is_admin());
 
 -- ==============================================================================
--- 7. STORAGE BUCKET CONFIGURATION (membership-photos)
+-- 7. PHDY REAL-TIME TREASURY, RESOLUTIONS & ACCOUNTING TABLES
 -- ==============================================================================
 
--- Create bucket if storage schema exists
+CREATE TABLE IF NOT EXISTS public.phdy_resolutions (
+    id VARCHAR(50) PRIMARY KEY,
+    title TEXT NOT NULL,
+    resolution_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    summary TEXT NOT NULL,
+    passed_by TEXT DEFAULT 'Executive Committee',
+    status VARCHAR(40) DEFAULT 'Approved',
+    approved_budget NUMERIC(12, 2),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.phdy_fund_transactions (
+    id VARCHAR(50) PRIMARY KEY,
+    transaction_date TEXT NOT NULL,
+    contributor_or_payee VARCHAR(255) NOT NULL,
+    type VARCHAR(10) NOT NULL CHECK (type IN ('Credit', 'Debit')),
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    purpose TEXT NOT NULL,
+    category VARCHAR(100) DEFAULT 'General',
+    payment_mode VARCHAR(50) DEFAULT 'UPI',
+    receipt_voucher_url TEXT,
+    voucher_no VARCHAR(80),
+    resolution_id VARCHAR(50),
+    resolution_title TEXT,
+    financial_year VARCHAR(20),
+    balance_after NUMERIC(12, 2),
+    notes TEXT,
+    created_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.phdy_resolutions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "resolutions_select_authenticated" ON public.phdy_resolutions;
+CREATE POLICY "resolutions_select_authenticated"
+ON public.phdy_resolutions FOR SELECT
+TO authenticated, anon
+USING (true);
+
+DROP POLICY IF EXISTS "resolutions_admin_all" ON public.phdy_resolutions;
+CREATE POLICY "resolutions_admin_all"
+ON public.phdy_resolutions FOR ALL
+TO authenticated
+USING (public.is_admin() OR LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'))
+WITH CHECK (public.is_admin() OR LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'));
+
+ALTER TABLE public.phdy_fund_transactions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "funds_admin_all" ON public.phdy_fund_transactions;
+CREATE POLICY "funds_admin_all"
+ON public.phdy_fund_transactions FOR ALL
+TO authenticated
+USING (public.is_admin() OR LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'))
+WITH CHECK (public.is_admin() OR LOWER(COALESCE(auth.jwt() ->> 'email', '')) IN ('vyomanautjagadeesh@gmail.com', 'admin@phdy.org'));
+
+-- Enable Supabase Realtime for live accounting & directory sync
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'phdy_fund_transactions'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.phdy_fund_transactions;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'phdy_resolutions'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.phdy_resolutions;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'members'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.members;
+    END IF;
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'Realtime publication notice: %', SQLERRM;
+END $$;
+
+-- ==============================================================================
+-- 8. STORAGE BUCKET CONFIGURATION (membership-photos & phdy-receipts)
+-- ==============================================================================
+
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('membership-photos', 'membership-photos', true)
 ON CONFLICT (id) DO UPDATE SET public = true;
 
--- Storage Policy 1: Authenticated users can upload their own application photo
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('phdy-receipts', 'phdy-receipts', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
 DROP POLICY IF EXISTS "User can upload own photo" ON storage.objects;
 CREATE POLICY "User can upload own photo"
 ON storage.objects FOR INSERT
@@ -407,7 +573,6 @@ WITH CHECK (
     AND (storage.foldername(name))[1] = auth.uid()::TEXT
 );
 
--- Storage Policy 2: Users can update their own photo
 DROP POLICY IF EXISTS "User can update own photo" ON storage.objects;
 CREATE POLICY "User can update own photo"
 ON storage.objects FOR UPDATE
@@ -417,20 +582,34 @@ USING (
     AND (storage.foldername(name))[1] = auth.uid()::TEXT
 );
 
--- Storage Policy 3: Public read for approved member photos and admin review
 DROP POLICY IF EXISTS "Public can view membership photos" ON storage.objects;
 CREATE POLICY "Public can view membership photos"
 ON storage.objects FOR SELECT
 TO authenticated, anon
 USING (bucket_id = 'membership-photos');
 
+DROP POLICY IF EXISTS "Admin upload phdy receipts" ON storage.objects;
+CREATE POLICY "Admin upload phdy receipts"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (bucket_id = 'phdy-receipts' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin view phdy receipts" ON storage.objects;
+CREATE POLICY "Admin view phdy receipts"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (bucket_id = 'phdy-receipts' AND public.is_admin());
+
 -- ==============================================================================
--- 8. GRANT PRIVILEGES
+-- 9. GRANT PRIVILEGES
 -- ==============================================================================
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT INSERT, UPDATE ON public.profiles TO authenticated;
-GRANT INSERT, UPDATE ON public.membership_requests TO authenticated;
-GRANT SELECT ON public.members TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.profiles TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.membership_requests TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.members TO authenticated;
+GRANT ALL ON public.phdy_fund_transactions TO authenticated;
+GRANT ALL ON public.phdy_resolutions TO authenticated;
 GRANT USAGE, SELECT ON SEQUENCE public.phdy_membership_no_seq TO authenticated;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated, anon;
+

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { authService, UserProfile, MembershipRequest, OfficialMember } from '../services/authService';
+import { FinanceRole } from '../types/finance';
 
 export interface AuthContextType {
   user: User | null;
@@ -13,6 +14,9 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isMember: boolean;
+  financeRole: FinanceRole | null;
+  isFinanceAdmin: boolean;
+  isFinancialOfficer: boolean;
   refreshAuth: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -25,6 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [membership, setMembership] = useState<OfficialMember | null>(null);
   const [membershipRequest, setMembershipRequest] = useState<MembershipRequest | null>(null);
+  const [assignedFinanceRole, setAssignedFinanceRole] = useState<FinanceRole | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchUserData = useCallback(async (currentUser: User | null) => {
@@ -32,6 +37,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfile(null);
       setMembership(null);
       setMembershipRequest(null);
+      setAssignedFinanceRole(null);
       return;
     }
 
@@ -45,6 +51,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const currentEmail = (currentUser.email || userProfile?.email || '').toLowerCase().trim();
       const isDesignatedAdmin = currentEmail === 'vyomanautjagadeesh@gmail.com' || currentEmail === 'admin@phdy.org';
 
+      // If a user's profile was deleted or blocked by an administrator, revoke their session
+      if (!isDesignatedAdmin && (!userProfile || userProfile.status === 'blocked')) {
+        try {
+          await authService.logout();
+        } catch {}
+        setUser(null);
+        setSession(null);
+        setProfile(null);
+        setMembership(null);
+        setMembershipRequest(null);
+        setAssignedFinanceRole(null);
+        return;
+      }
+
       // Auto-elevate admin in profiles table if designated
       if (isDesignatedAdmin) {
         if (userProfile && !userProfile.is_admin) {
@@ -55,6 +75,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.warn('[Admin elevation notice]:', e);
           }
         }
+      }
+
+      // Non-blocking lookup of explicit finance role assignment
+      try {
+        const { data: finRoleRow } = await supabase
+          .from('finance_user_roles')
+          .select('role, is_active')
+          .eq('user_id', currentUser.id)
+          .maybeSingle();
+        if (finRoleRow?.is_active && finRoleRow?.role) {
+          setAssignedFinanceRole(finRoleRow.role as FinanceRole);
+        } else {
+          setAssignedFinanceRole(null);
+        }
+      } catch {
+        setAssignedFinanceRole(null);
       }
 
       setProfile(userProfile);
@@ -118,6 +154,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfile(null);
           setMembership(null);
           setMembershipRequest(null);
+          setAssignedFinanceRole(null);
         }
         setLoading(false);
       });
@@ -138,6 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProfile(null);
     setMembership(null);
     setMembershipRequest(null);
+    setAssignedFinanceRole(null);
   };
 
   const isAuthenticated = Boolean(user);
@@ -152,6 +190,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAdmin
   );
 
+  const financeRole: FinanceRole | null = !user
+    ? null
+    : isAdmin || assignedFinanceRole === 'finance_admin'
+    ? 'finance_admin'
+    : assignedFinanceRole === 'financial_officer'
+    ? 'financial_officer'
+    : isMember || assignedFinanceRole === 'member_viewer'
+    ? 'member_viewer'
+    : null;
+
+  const isFinanceAdmin = financeRole === 'finance_admin';
+  const isFinancialOfficer = financeRole === 'financial_officer';
+
   return (
     <AuthContext.Provider
       value={{
@@ -164,6 +215,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated,
         isAdmin,
         isMember,
+        financeRole,
+        isFinanceAdmin,
+        isFinancialOfficer,
         refreshAuth,
         logout,
       }}

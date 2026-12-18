@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Shield, 
   ShieldCheck, 
-  ShieldAlert, 
   Lock, 
   Unlock, 
   Users, 
@@ -12,20 +11,19 @@ import {
   MapPin, 
   Award, 
   CheckCircle2, 
-  XCircle, 
   Clock, 
-  Eye, 
   Code2, 
   Sparkles, 
   ArrowRight,
   Database,
   Building,
   Calendar,
-  Vote,
-  Compass,
-  AlertCircle
+  Compass
 } from 'lucide-react';
 import { LoggedInUser, Page } from '../App';
+import { useAuth } from '../src/auth/AuthProvider';
+import { isSupabaseConfigured, membershipService } from '../lib/supabaseClient';
+import { WORKS_DATA } from '../constants';
 
 interface MultiTierDashboardProps {
   loggedInUser: LoggedInUser | null;
@@ -40,15 +38,20 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
   onNavigate,
   isStandalonePage = false,
 }) => {
+  const { user, profile, membership, isAdmin: authIsAdmin, isMember: authIsMember } = useAuth();
   const [simulationRole, setSimulationRole] = useState<SimulationRole>('actual');
   const [activeTab, setActiveTab] = useState<'tiers' | 'architecture' | 'matrix'>('tiers');
   const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
+  const [registeredMembersCount, setRegisteredMembersCount] = useState<number>(0);
+  const [pendingApplications, setPendingApplications] = useState<any[]>([]);
 
   // Compute effective role based on actual login vs simulation mode
   const effectiveRole = (() => {
     if (simulationRole !== 'actual') return simulationRole;
-    if (!loggedInUser) return 'guest';
-    const r = String(loggedInUser.role || '').toLowerCase();
+    if (!loggedInUser && !user) return 'guest';
+    if (authIsAdmin) return 'admin';
+    if (authIsMember) return 'member';
+    const r = String(loggedInUser?.role || '').toLowerCase();
     if (r === 'admin' || r === 'super_admin') return 'admin';
     if (r === 'phdy_member' || r === 'member') return 'member';
     if (r === 'moderator') return 'moderator';
@@ -56,41 +59,46 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
   })();
 
   // Access rules
-  const hasTier1Access = true; // Public & all authenticated users
   const hasTier2Access = ['member', 'moderator', 'admin', 'super_admin'].includes(effectiveRole);
   const hasTier3Access = ['admin', 'super_admin'].includes(effectiveRole);
 
-  // Sample Mock / State data for Tier views
-  const [pendingApplications, setPendingApplications] = useState([
-    {
-      id: 'app-1',
-      name: 'K. Venkatesh Reddy',
-      email: 'venkatesh.reddy@gmail.com',
-      village: 'Pedda Harivanam',
-      occupation: 'Software Engineer & Youth Volunteer',
-      appliedAt: '2026-03-28',
-      status: 'pending'
-    },
-    {
-      id: 'app-2',
-      name: 'B. Sravani',
-      email: 'sravani.b@outlook.com',
-      village: 'Pedda Harivanam',
-      occupation: 'Govt Teacher',
-      appliedAt: '2026-04-01',
-      status: 'pending'
-    }
-  ]);
-
-  const handleApproveSample = (id: string, name: string) => {
-    alert(`[SIMULATION] Approved membership for ${name}! Assigned role "member" and generated ID "PHDY-2026-${Math.floor(1000 + Math.random() * 9000)}".`);
-    setPendingApplications(prev => prev.filter(a => a.id !== id));
-  };
-
-  const handleRejectSample = (id: string, name: string) => {
-    alert(`[SIMULATION] Rejected membership request for ${name}.`);
-    setPendingApplications(prev => prev.filter(a => a.id !== id));
-  };
+  useEffect(() => {
+    let active = true;
+    const loadCounts = async () => {
+      if (!isSupabaseConfigured()) return;
+      try {
+        const mems = await membershipService.getActiveMembers();
+        if (active && Array.isArray(mems)) {
+          setRegisteredMembersCount(mems.length);
+        }
+      } catch {}
+      if (authIsAdmin) {
+        try {
+          const reqs = await membershipService.getMembershipRequests();
+          if (active && Array.isArray(reqs)) {
+            const pending = reqs.filter((r: any) => {
+              const st = String(r.status || 'pending').trim().toLowerCase();
+              return st === 'pending' || st === 'in progress' || st === 'in_progress';
+            });
+            setPendingApplications(
+              pending.map((r: any) => ({
+                id: r.id,
+                name: r.profiles?.full_name || r.full_name || r.email?.split('@')[0] || 'Applicant',
+                email: r.profiles?.email || r.email || '',
+                qualification: r.qualification || 'Applicant',
+                appliedAt: r.submitted_at || r.created_at || '',
+                status: 'pending'
+              }))
+            );
+          }
+        } catch {}
+      }
+    };
+    loadCounts();
+    return () => {
+      active = false;
+    };
+  }, [authIsAdmin]);
 
   return (
     <div className={`w-full ${isStandalonePage ? 'pt-24 pb-16 min-h-screen bg-slate-50' : 'py-12 bg-slate-50'}`}>
@@ -335,19 +343,19 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                   <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100">
                     <div className="flex items-center justify-between">
                       <Building className="w-6 h-6 text-blue-600" />
-                      <span className="text-xs font-bold text-blue-700">12 Active</span>
+                      <span className="text-xs font-bold text-blue-700">Live</span>
                     </div>
-                    <p className="text-2xl font-black text-gray-900 mt-3">24 Works</p>
+                    <p className="text-2xl font-black text-gray-900 mt-3">{WORKS_DATA.length} Works</p>
                     <p className="text-xs text-gray-600 font-medium">Village Development Works</p>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100">
                     <div className="flex items-center justify-between">
                       <Users className="w-6 h-6 text-emerald-600" />
-                      <span className="text-xs font-bold text-emerald-700">Active</span>
+                      <span className="text-xs font-bold text-emerald-700">Approved</span>
                     </div>
-                    <p className="text-2xl font-black text-gray-900 mt-3">150+ Youths</p>
-                    <p className="text-xs text-gray-600 font-medium">PHDY Youth Community</p>
+                    <p className="text-2xl font-black text-gray-900 mt-3">{registeredMembersCount} Members</p>
+                    <p className="text-xs text-gray-600 font-medium">Registered PHDY Members</p>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-100">
@@ -355,7 +363,7 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                       <Compass className="w-6 h-6 text-amber-600" />
                       <span className="text-xs font-bold text-amber-700">GIS Live</span>
                     </div>
-                    <p className="text-2xl font-black text-gray-900 mt-3">48 Points</p>
+                    <p className="text-2xl font-black text-gray-900 mt-3">Village Map</p>
                     <p className="text-xs text-gray-600 font-medium">Water Tanks & Public Assets</p>
                   </div>
 
@@ -364,7 +372,9 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                       <Award className="w-6 h-6 text-purple-600" />
                       <span className="text-xs font-bold text-purple-700">Status</span>
                     </div>
-                    <p className="text-2xl font-black text-gray-900 mt-3">Registered</p>
+                    <p className="text-2xl font-black text-gray-900 mt-3">
+                      {authIsAdmin ? 'Admin' : authIsMember ? 'Approved' : user ? 'Registered' : 'Visitor'}
+                    </p>
                     <p className="text-xs text-gray-600 font-medium">Your Account Tier</p>
                   </div>
                 </div>
@@ -474,17 +484,19 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                           <h4 className="text-xl font-black tracking-tight mt-0.5">Official Member Identity</h4>
                         </div>
                         <span className="px-2.5 py-1 bg-white/20 backdrop-blur-md rounded-lg font-mono font-bold text-xs">
-                          PHDY-2026-0842
+                          {membership?.membership_number || (effectiveRole === 'admin' ? 'ADMIN-ACCESS' : 'PHDY-MEMBER')}
                         </span>
                       </div>
                       <div className="mt-6 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 pt-4 border-t border-emerald-500/40 text-xs">
                         <div>
                           <p className="text-emerald-200 text-[10px] uppercase font-bold">Member Name</p>
-                          <p className="font-bold text-sm">{loggedInUser?.email ? loggedInUser.email.split('@')[0] : 'Simulated Member'}</p>
+                          <p className="font-bold text-sm">
+                            {membership?.full_name || profile?.full_name || (loggedInUser?.email ? loggedInUser.email.split('@')[0] : 'Verified Member')}
+                          </p>
                         </div>
                         <div>
                           <p className="text-emerald-200 text-[10px] uppercase font-bold">Assigned Role</p>
-                          <p className="font-bold">{effectiveRole.toUpperCase()}</p>
+                          <p className="font-bold">{membership?.role || effectiveRole.toUpperCase()}</p>
                         </div>
                         <div>
                           <p className="text-emerald-200 text-[10px] uppercase font-bold">Standing</p>
@@ -500,30 +512,37 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                           <FileText className="w-4 h-4 text-emerald-600" />
                           <span>Youth General Body Resolutions</span>
                         </h4>
-                        <ul className="space-y-2 text-xs text-gray-600">
-                          <li className="flex items-center justify-between p-2 bg-white rounded-lg border border-gray-100">
-                            <span>Res #2026/03: Youth Hall Solar Inverter Purchase</span>
-                            <span className="text-emerald-600 font-bold">Passed</span>
-                          </li>
-                          <li className="flex items-center justify-between p-2 bg-white rounded-lg border border-gray-100">
-                            <span>Res #2026/02: Street Nameplates Installation</span>
-                            <span className="text-blue-600 font-bold">In Progress</span>
-                          </li>
-                        </ul>
+                        <p className="text-xs text-gray-600 mb-3">
+                          View approved executive resolutions, village welfare decisions, and meeting records inside the Internal Portal.
+                        </p>
+                        {onNavigate && (
+                          <button
+                            onClick={() => onNavigate('internal')}
+                            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                          >
+                            <span>Open Internal Portal</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
 
                       <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
                         <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                           <DollarSign className="w-4 h-4 text-emerald-600" />
-                          <span>PHDY Youth Welfare Fund Balance</span>
+                          <span>PHDY Financial Transparency</span>
                         </h4>
-                        <div className="p-3 bg-white rounded-lg border border-gray-100">
-                          <div className="flex justify-between items-center">
-                            <span className="text-xs text-gray-500">Available Balance:</span>
-                            <span className="text-base font-black text-emerald-700 font-mono">₹ 1,42,850.00</span>
-                          </div>
-                          <p className="text-[11px] text-gray-400 mt-1">Audited and reconciled on 1st of every month.</p>
-                        </div>
+                        <p className="text-xs text-gray-600 mb-3">
+                          Access real-time approved income, project expenditures, published bills, and financial reports.
+                        </p>
+                        {onNavigate && (
+                          <button
+                            onClick={() => onNavigate('finance')}
+                            className="px-3.5 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                          >
+                            <span>Open Finance Portal</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -571,14 +590,18 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                       <div className="flex justify-between items-center">
                         <h4 className="text-xs font-black text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
                           <UserCheck className="w-4 h-4 text-orange-600" />
-                          <span>Join Us Membership Approval Queue ({pendingApplications.length})</span>
+                          <span>Membership Registration Queue ({pendingApplications.length})</span>
                         </h4>
-                        <span className="text-[11px] text-gray-500">Executes <code className="font-mono text-orange-700">approve_membership()</code> RPC</span>
+                        <span className="text-[11px] text-gray-500">Live from <code className="font-mono text-orange-700">membership_requests</code></span>
                       </div>
 
-                      {pendingApplications.length === 0 ? (
+                      {!authIsAdmin ? (
                         <div className="p-6 text-center bg-gray-50 rounded-2xl border border-gray-200 text-xs text-gray-500">
-                          All membership applications have been reviewed and processed.
+                          Sign in as an Administrator to review live membership registration requests.
+                        </div>
+                      ) : pendingApplications.length === 0 ? (
+                        <div className="p-6 text-center bg-gray-50 rounded-2xl border border-gray-200 text-xs text-gray-500">
+                          All membership registration applications have been reviewed and processed.
                         </div>
                       ) : (
                         <div className="space-y-2.5">
@@ -590,25 +613,19 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
                                   <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Pending Review</span>
                                 </div>
                                 <p className="text-xs text-gray-500 mt-0.5">
-                                  {app.email} • {app.village} • <span className="italic">{app.occupation}</span>
+                                  {app.email || 'Registered Applicant'} • <span className="italic">{app.qualification}</span>
                                 </p>
                               </div>
 
-                              <div className="flex items-center gap-2 w-full sm:w-auto">
+                              {onNavigate && (
                                 <button
-                                  onClick={() => handleApproveSample(app.id, app.name)}
-                                  className="flex-1 sm:flex-none px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1"
+                                  onClick={() => onNavigate('admin')}
+                                  className="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Approve & Grant Member</span>
+                                  <span>Review in Admin</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  onClick={() => handleRejectSample(app.id, app.name)}
-                                  className="px-3 py-1.5 bg-gray-100 hover:bg-red-50 text-gray-600 hover:text-red-700 rounded-xl text-xs font-bold transition-all"
-                                >
-                                  Reject
-                                </button>
-                              </div>
+                              )}
                             </div>
                           ))}
                         </div>

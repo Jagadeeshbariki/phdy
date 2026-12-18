@@ -14,9 +14,6 @@ interface MemberIdCardProps {
 export const MemberIdCard: React.FC<MemberIdCardProps> = ({ data }) => {
   const roleLabel = formatMemberRole(data.role);
   const joinedFormatted = formatCardDate(data.joinedDate) || 'Active Member';
-  const approvedFormatted =
-    formatCardDate(data.approvedDate) || formatCardDate(data.joinedDate) || 'Verified';
-  const dobFormatted = formatCardDate(data.dateOfBirth);
   const statusLabel = (data.status || 'Active').toUpperCase();
 
   return (
@@ -119,26 +116,6 @@ export const MemberIdCard: React.FC<MemberIdCardProps> = ({ data }) => {
                   {joinedFormatted}
                 </span>
               </div>
-
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                  Approved Date
-                </span>
-                <span className="text-xs font-bold text-slate-200">
-                  {approvedFormatted}
-                </span>
-              </div>
-
-              {dobFormatted && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
-                    Date of Birth
-                  </span>
-                  <span className="text-xs font-bold text-slate-200">
-                    {dobFormatted}
-                  </span>
-                </div>
-              )}
 
               {data.qualification && (
                 <div>

@@ -54,18 +54,20 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
     navItems.push({ id: 'villagemap', label: 'Village Map' });
     navItems.push({ id: 'ourworks', label: 'Our Works' });
     navItems.push({ id: 'accounting', label: 'Accounting' });
+    navItems.push({ id: 'finance', label: 'Finance' });
     navItems.push({ id: 'my-membership', label: 'My Membership' });
     navItems.push({ id: 'internal', label: 'PHDY Internal' });
     navItems.push({ id: 'admin', label: 'Admin Portal' });
     navItems.push({ id: 'contact', label: 'Contact Us' });
   } else if (isMember) {
-    // 3. PHDY Member: Home, Members, Village Map, Accounting, My Membership, PHDY Internal, Contact Us
+    // 3. PHDY Member: Home, Members, Village Map, Accounting, Finance, My Membership, PHDY Internal, Contact Us
     navItems.push({ id: 'home', label: 'Home' });
     navItems.push({ id: 'dashboard', label: 'Dashboard' });
     navItems.push({ id: 'members', label: 'Members' });
     navItems.push({ id: 'villagemap', label: 'Village Map' });
     navItems.push({ id: 'ourworks', label: 'Our Works' });
     navItems.push({ id: 'accounting', label: 'Accounting' });
+    navItems.push({ id: 'finance', label: 'Finance' });
     navItems.push({ id: 'my-membership', label: 'My Membership' });
     navItems.push({ id: 'internal', label: 'PHDY Internal' });
     navItems.push({ id: 'contact', label: 'Contact Us' });

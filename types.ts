@@ -64,6 +64,17 @@ export function getFinancialYearsList(startYear: number = 2024): string[] {
   return years;
 }
 
+export interface PHDYResolution {
+  id: string;
+  title: string;
+  resolution_date: string;
+  summary: string;
+  passed_by: string;
+  status: 'Approved' | 'Executed' | 'Pending' | string;
+  approved_budget?: number;
+  created_at?: string;
+}
+
 export interface PHDYFundTransaction {
   id: string;
   date: string;
@@ -74,7 +85,15 @@ export interface PHDYFundTransaction {
   category?: string;
   mode?: string; // UPI, Cash, Bank Transfer, PhonePe, GPay
   receiptUrl?: string; // Bill / Voucher / Screenshot link
+  voucherNo?: string; // Official Voucher / Bill No.
+  resolutionId?: string; // Linked Resolution ID (e.g. RES-2025-01)
+  resolutionTitle?: string; // Linked Resolution Title / Summary
+  financialYear?: string; // e.g. 2025-26
+  notes?: string;
+  createdBy?: string;
+  createdAt?: string;
   balanceAfter?: number;
   raw?: any;
 }
+
 

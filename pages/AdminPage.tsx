@@ -35,7 +35,6 @@ import {
   formatMemberRole,
 } from '../utils/memberIdCardGenerator';
 import { getCurrentFinancialYear, getFinancialYearsList } from '../types';
-import aboutConfigData from '../public/AboutConfig.json';
 import { 
   addRecordToLocalCache, 
   removeRecordFromLocalCache 
@@ -46,7 +45,8 @@ import {
   membershipService, 
   villageAccountingService,
   getAuthRedirectUrl,
-  gisLayersService
+  gisLayersService,
+  adminUsersService
 } from '../lib/supabaseClient';
 
 const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
@@ -71,6 +71,7 @@ const formatDisplayDate = (dateStr: string | undefined): string => {
 type AdminTab = 'members' | 'accounting' | 'works' | 'joinRequests' | 'users' | 'gis';
 
 export interface SystemUserRecord {
+  id?: string;
   name: string;
   email: string;
   role: 'admin' | 'treasurer' | 'Phdy_member' | 'user' | string;
@@ -78,6 +79,7 @@ export interface SystemUserRecord {
   status?: string;
   password?: string;
   phone?: string;
+  source?: string;
 }
 
 export const loadInitialUsers = (currentLoggedInUser?: LoggedInUser | null): SystemUserRecord[] => {
@@ -114,12 +116,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   // Form states
-  const [memberFormData, setMemberFormData] = useState({ Name: '', Age: '', Qualification: '', Motivation: '', IdNo: '' });
   const [accountingFormData, setAccountingFormData] = useState({ FinancialYear: getCurrentFinancialYear(), Month: 'January', Type: 'Expenditure', Description: '', BillLink: '' });
   const [worksFormData, setWorksFormData] = useState({ title: '', date: '', description: '', youtubeLink: '' });
-  
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   
   // Multiple files for works
   const [workPhotos, setWorkPhotos] = useState<File[]>([]);
@@ -145,7 +143,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   const [userSearchTerm, setUserSearchTerm] = useState<string>('');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'treasurer' | 'phdy_member' | 'user'>('all');
   const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
-  const [updatingMemberEmail, setUpdatingMemberEmail] = useState<string | null>(null);
+  const [updatingMemberTarget, setUpdatingMemberTarget] = useState<{ id?: string; userId?: string; email?: string; name?: string } | null>(null);
+  const [failedMemberImages, setFailedMemberImages] = useState<Record<string, boolean>>({});
   const [adminResetModalUser, setAdminResetModalUser] = useState<SystemUserRecord | null>(null);
   const [adminNewPassword, setAdminNewPassword] = useState<string>('');
   const [adminResetSuccess, setAdminResetSuccess] = useState<string>('');
@@ -172,34 +171,43 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   const [adminCardDownloadError, setAdminCardDownloadError] = useState<string | null>(null);
 
   const getAdminCardData = (member: any): MemberIdCardData => {
+    const memberUserId = String(member.userId || member.user_id || '').trim();
     const memberEmail = String(member.Email || member.email || '').trim().toLowerCase();
     const memberName = String(member.Name || member.name || '').trim().toLowerCase();
 
     const matchedUser = spreadsheetUsers.find((u: any) => {
+      const uId = String(u.id || '').trim();
       const uEmail = String(u.email || '').trim().toLowerCase();
       const uName = String(u.name || '').trim().toLowerCase();
-      return (memberEmail && uEmail === memberEmail) || (memberName && uName === memberName);
+      return (
+        (memberUserId && uId === memberUserId) ||
+        (memberEmail && uEmail === memberEmail) ||
+        (memberName && uName === memberName)
+      );
     });
 
     const matchedReq = spreadsheetJoinRequests.find((r: any) => {
+      const rUserId = String(r.user_id || '').trim();
       const rEmail = String(r.email || r.Email || '').trim().toLowerCase();
       const rName = String(r.fullName || r.FullName || r.name || r.Name || '').trim().toLowerCase();
-      return (memberEmail && rEmail === memberEmail) || (memberName && rName === memberName);
+      return (
+        (memberUserId && rUserId === memberUserId) ||
+        (memberEmail && rEmail === memberEmail) ||
+        (memberName && rName === memberName)
+      );
     });
 
     const rawRole =
-      matchedUser?.role ||
       member.Role ||
       member.role ||
-      (member.Source === 'Founding Member' ? 'Founding Member' : 'PHDY Member');
+      matchedUser?.role ||
+      'PHDY Member';
 
     const joinedDate =
       member.JoinedDate ||
       member.joined_at ||
-      matchedReq?.submitted_at ||
       matchedReq?.date ||
-      matchedReq?.created_at ||
-      matchedUser?.addedDate ||
+      matchedUser?.joinedDate ||
       null;
 
     const approvedDate =
@@ -212,12 +220,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     const dateOfBirth =
       member.DOB ||
       member.date_of_birth ||
-      matchedReq?.date_of_birth ||
       matchedReq?.dob ||
-      matchedReq?.DOB ||
       null;
 
-    const qualificationValue = member.Qualification || matchedReq?.qualification || matchedReq?.Qualification || '';
+    const qualificationValue = member.Qualification || matchedReq?.qualification || '';
     const cleanQualification =
       qualificationValue && qualificationValue !== 'Nill' ? qualificationValue : null;
 
@@ -226,12 +232,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       role: formatMemberRole(rawRole),
       membershipNumber: member["Id.No"] || member.membership_number || 'PHDY-MEMBER',
       status: member.Status === 'Approved' ? 'Active' : (member.Status || 'Active'),
-      photoUrl: member.ImageURL || member.photo_url || matchedReq?.photo_url || null,
+      photoUrl: member.ImageURL || member.photo_url || matchedReq?.photoUrl || null,
       joinedDate,
       approvedDate,
       dateOfBirth,
       qualification: cleanQualification,
-      phone: member.Phone || member.phone || matchedReq?.phone || matchedReq?.Phone || null,
+      phone: member.Phone || member.phone || matchedReq?.phone || null,
     };
   };
 
@@ -267,7 +273,6 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   } | null>(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
   
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const workPhotosRef = useRef<HTMLInputElement>(null);
   const workDocsRef = useRef<HTMLInputElement>(null);
 
@@ -282,11 +287,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     if (!loggedInUser) return;
     setIsRefreshing(true);
     try {
-      // 1. Get legacy founding members from config
-      const config = Array.isArray(aboutConfigData) ? aboutConfigData[0] : aboutConfigData;
-      const legacy: any[] = config?.members || [];
-
-      // 2. Fetch from Supabase members_directory
+      // Strictly fetch approved members who registered through the registration form
       let membersFromSupabase: any[] = [];
       if (isSupabaseConfigured()) {
         try {
@@ -299,127 +300,29 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         }
       }
 
-      // 3. Collect from approved join requests in cache and state
-      let cachedApprovedReqs: any[] = [];
-      try {
-        const cached: any[] = JSON.parse(localStorage.getItem('phdy_join_requests_cache') || '[]');
-        cachedApprovedReqs = cached.filter(r => {
-          const st = String(r.status || r.Status || r['Request Status'] || r.RequestStatus || '').trim().toLowerCase();
-          return st === 'approved' || st === 'accept' || st === 'accepted';
-        });
-      } catch (e) {}
-
-      // 4. Collect active users
-      let cachedUsers: any[] = [];
-      try {
-        const savedUsers: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
-        cachedUsers = savedUsers.filter(u => {
-          const st = String(u.status || '').trim().toLowerCase();
-          const role = String(u.role || '').trim().toLowerCase();
-          return st === 'active' || st === 'approved' || role === 'phdy_member' || role === 'admin' || role === 'treasurer';
-        });
-      } catch (e) {}
-
-      // Combine into unified member roster
       const memberMap = new Map<string, any>();
 
-      // A. Founding members
-      legacy.forEach((m: any) => {
-        const key = String(m.Name || m.name || '').trim().toLowerCase();
-        if (key) {
-          memberMap.set(key, {
-            "Id.No": m["Id.No"] || m["id"] || 'FOUNDING',
-            Name: m.Name || m.name,
-            Role: m.Role || m.role || 'Founding Member',
-            Age: m.Age || m.age || '',
-            DOB: m.DOB || m.dob || m.date_of_birth || '',
-            JoinedDate: m.JoinedDate || m.joined_at || '2020-01-01',
-            ApprovedDate: m.ApprovedDate || m.approved_at || '2020-01-01',
-            Qualification: m.Qualification || m.qualification || 'Nill',
-            Motivation: m.Motivation || m.motivation || 'Committed to village youth and community development.',
-            ImageURL: m.ImageURL || m.image || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
-            Status: 'Approved',
-            Source: 'Founding Member',
-            Address: 'Pedda Harivanam',
-            Phone: m.Phone || m.phone || ''
-          });
-        }
-      });
-
-      // B. Approved Join Requests
-      cachedApprovedReqs.forEach((r: any) => {
-        const name = String(r.fullName || r.FullName || r.name || r.Name || 'Member').trim();
-        const email = String(r.email || r.Email || '').trim();
-        const key = String(email || name || '').toLowerCase();
-        if (key) {
-          memberMap.set(key, {
-            "Id.No": r["Id.No"] || r.IdNo || 'MEMBER',
-            Name: name,
-            Role: r.role || r.Role || 'PHDY Member',
-            Age: r.Age || r.age || '',
-            DOB: r.DOB || r.dob || r.date_of_birth || '',
-            JoinedDate: r.submitted_at || r.date || r.Date || r.created_at || '',
-            ApprovedDate: r.reviewed_at || r.approved_at || r.date || r.Date || '',
-            Qualification: r.Qualification || r.qualification || r.Education || r.education || 'Graduate',
-            Motivation: r.Reason || r.reason || r.Motivation || r.motivation || 'Dedicated to rural empowerment and youth service.',
-            ImageURL: r.PhotoUrl || r.photoUrl || r.Photo || r.photo || r.ImageURL || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
-            Status: 'Approved',
-            Source: 'Approved Join Request',
-            Address: r.Address || r.address || 'Pedda Harivanam',
-            Email: email,
-            Phone: r.Phone || r.phone || ''
-          });
-        }
-      });
-
-      // C. Active registered users
-      cachedUsers.forEach((u: any) => {
-        const name = String(u.name || u.Name || '').trim();
-        const email = String(u.email || u.Email || '').trim();
-        const key = String(email || name || '').toLowerCase();
-        if (key && !memberMap.has(key)) {
-          memberMap.set(key, {
-            "Id.No": 'USER',
-            Name: name || email.split('@')[0],
-            Role: u.role || 'PHDY Member',
-            Age: '',
-            DOB: u.dob || u.date_of_birth || '',
-            JoinedDate: u.addedDate || u.created_at || '',
-            ApprovedDate: u.addedDate || u.created_at || '',
-            Qualification: 'Active Member',
-            Motivation: 'Contributing to youth leadership and village welfare programs.',
-            ImageURL: 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
-            Status: 'Approved',
-            Source: 'Active User',
-            Address: 'Pedda Harivanam',
-            Email: email,
-            Phone: u.phone || ''
-          });
-        }
-      });
-
-      // D. Overlay direct Supabase entries if present
       membersFromSupabase.forEach((sm: any) => {
-        const key = String(sm.name || '').trim().toLowerCase();
-        if (key) {
-          const existing = memberMap.get(key) || {};
-          memberMap.set(key, {
-            ...existing,
-            "Id.No": sm.membership_number || sm.id || existing["Id.No"] || 'MEM',
-            Name: sm.name,
-            Role: sm.role || existing.Role || 'PHDY Member',
-            DOB: sm.date_of_birth || existing.DOB || '',
-            JoinedDate: sm.joined_at || existing.JoinedDate || '',
-            ApprovedDate: sm.approved_at || sm.joined_at || existing.ApprovedDate || '',
-            Qualification: sm.qualification || existing.Qualification || 'Nill',
-            ImageURL: sm.photo_url || existing.ImageURL || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png',
-            Status: 'Approved',
-            Source: 'Supabase Directory',
-            Address: existing.Address || 'Pedda Harivanam',
-            Email: sm.email || existing.Email || '',
-            Phone: sm.mobile || existing.Phone || ''
-          });
-        }
+        const key = String(sm.user_id || sm.membership_number || sm.email || sm.id || '').trim().toLowerCase();
+        if (!key) return;
+        const displayName = String(sm.full_name || sm.name || '').trim() || (sm.email ? sm.email.split('@')[0] : 'PHDY Member');
+        memberMap.set(key, {
+          supabaseId: sm.id,
+          userId: sm.user_id,
+          "Id.No": sm.membership_number || sm.id || 'MEMBER',
+          Name: displayName,
+          Role: sm.role || 'PHDY Member',
+          DOB: sm.date_of_birth || '',
+          JoinedDate: sm.joined_at || '',
+          ApprovedDate: sm.approved_at || sm.joined_at || '',
+          Qualification: sm.qualification || '',
+          Motivation: sm.reason_to_join || '',
+          ImageURL: sm.photo_url || '',
+          Status: 'Approved',
+          Source: 'Registration Form',
+          Email: sm.email || '',
+          Phone: sm.mobile || sm.phone || ''
+        });
       });
 
       setSpreadsheetMembers(Array.from(memberMap.values()));
@@ -495,16 +398,18 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         }
       }
 
-      // Map Supabase membership_requests directly
+      // Map Supabase membership_requests directly with hydrated profile details
       const formattedList = supaRequests.map(r => {
-        const fullName = r.profiles?.full_name || r.full_name || r.fullName || 'Applicant';
         const email = r.profiles?.email || r.email || '';
+        const rawFullName = String(r.profiles?.full_name || r.full_name || r.fullName || '').trim();
+        const isGeneric = ['applicant', 'member', 'phdy member', 'registered user'].includes(rawFullName.toLowerCase());
+        const fullName = (!rawFullName || isGeneric) ? (email ? email.split('@')[0] : 'Applicant') : rawFullName;
         const phone = r.phone || '';
         const qualification = r.qualification || '';
         const reason = r.reason_to_join || r.motivation || r.reason || '';
         const photoUrl = r.photo_url || r.photoUrl || '';
-        // Normalize status
-        let rawStatus = r.status || 'pending';
+        const dob = r.date_of_birth || r.dob || '';
+        const rawStatus = r.status || 'pending';
         let status = 'In Progress';
         if (rawStatus.toLowerCase() === 'approved' || rawStatus.toLowerCase() === 'active') {
           status = 'Approved';
@@ -517,14 +422,17 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
         return {
           id: r.id,
+          user_id: r.user_id || r.profiles?.id || null,
           fullName,
           email,
           phone,
+          dob,
           qualification,
           reason,
           photoUrl,
           status,
-          date
+          date,
+          reviewed_at: r.reviewed_at || null
         };
       });
 
@@ -543,8 +451,23 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     try {
       const userMap = new Map<string, any>();
       
+      // 1. Fetch authoritative live users directly from Supabase (profiles + members + requests)
+      if (isSupabaseConfigured()) {
+        try {
+          const dbUsers = await adminUsersService.getAllUsers();
+          dbUsers.forEach((u: any) => {
+            if (u && u.email) {
+              userMap.set(String(u.email).toLowerCase().trim(), u);
+            }
+          });
+        } catch (err) {
+          console.warn("[Supabase] Failed to fetch profiles:", err);
+        }
+      }
+
+      // 2. Include current logged-in admin if not already returned
       const currentAdminKey = loggedInUser?.email?.toLowerCase().trim();
-      if (currentAdminKey) {
+      if (currentAdminKey && !userMap.has(currentAdminKey)) {
         userMap.set(currentAdminKey, {
           name: loggedInUser?.name || currentAdminKey.split('@')[0],
           email: currentAdminKey,
@@ -554,26 +477,39 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         });
       }
 
-      // Read from local user directory
+      // 3. Merge non-deleted local entries only when Supabase is unconfigured or for roles like treasurer
       try {
         const saved: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
         if (Array.isArray(saved)) {
           saved.forEach(u => {
             if (u && u.email) {
               const email = String(u.email).toLowerCase().trim();
-              userMap.set(email, {
-                name: u.name || email.split('@')[0],
-                email: email,
-                role: u.role || 'user',
-                joinedDate: u.joinedDate || '2026-01-01',
-                status: u.status || 'Active'
-              });
+              const existingDb = userMap.get(email);
+              if (existingDb) {
+                // Preserve local treasurer override if assigned locally
+                const localRole = String(u.role || '').toLowerCase();
+                if (localRole === 'treasurer' || localRole === 'tressurer') {
+                  existingDb.role = 'treasurer';
+                }
+              } else if (!isSupabaseConfigured()) {
+                userMap.set(email, {
+                  name: u.name || email.split('@')[0],
+                  email: email,
+                  role: u.role || 'user',
+                  joinedDate: u.joinedDate || '2026-01-01',
+                  status: u.status || 'Active'
+                });
+              }
             }
           });
         }
       } catch (e) {}
 
-      setSpreadsheetUsers(Array.from(userMap.values()));
+      const resolvedUsers = Array.from(userMap.values());
+      setSpreadsheetUsers(resolvedUsers);
+      try {
+        localStorage.setItem('phdy_registered_users_list', JSON.stringify(resolvedUsers));
+      } catch {}
     } catch (e) {
       console.warn("Failed to fetch users:", e);
     } finally {
@@ -624,32 +560,56 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     setTimeout(() => setUserRoleSuccess(''), 5000);
   };
 
-  const handleDeleteUser = async (email: string) => {
+  const handleDeleteUser = async (userRecord: { id?: string; email: string } | string) => {
     if (!loggedInUser || loggedInUser.role !== 'admin') {
       alert("Permission denied: Only an Administrator can remove users.");
       return;
     }
+    const email = typeof userRecord === 'string' ? userRecord : userRecord.email;
+    const userId = typeof userRecord === 'string' ? undefined : userRecord.id;
     const userEmail = String(loggedInUser?.email || '').toLowerCase().trim();
     const targetEmail = String(email || '').toLowerCase().trim();
     if (targetEmail && userEmail && targetEmail === userEmail) {
       alert("You cannot delete your own logged-in administrator account.");
       return;
     }
-    if (!window.confirm(`Are you sure you want to remove user "${email}" from the system?`)) return;
+    if (!window.confirm(`Are you sure you want to permanently delete user "${email}" from the database and directory?`)) return;
 
+    setUpdatingUserEmail(email);
     try {
-      // 1. Update state
+      // 1. Delete from Supabase Database (and Auth if configured)
+      const result = await adminUsersService.deleteUserCompletely({
+        userId,
+        email: targetEmail,
+      });
+
+      if (result.needsSqlSetup) {
+        alert(result.message);
+        await fetchSpreadsheetUsers();
+        return;
+      }
+
+      // 2. Update local state and caches only after DB deletion succeeds (or offline fallback)
       setSpreadsheetUsers(prev => prev.filter(u => String(u.email || '').toLowerCase().trim() !== targetEmail));
 
-      // 2. Remove from local storage
-      const existingList: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
-      const filtered = existingList.filter(u => String(u.email || '').toLowerCase().trim() !== targetEmail);
-      localStorage.setItem('phdy_registered_users_list', JSON.stringify(filtered));
+      try {
+        const existingList: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
+        const filtered = existingList.filter(u => String(u.email || '').toLowerCase().trim() !== targetEmail);
+        localStorage.setItem('phdy_registered_users_list', JSON.stringify(filtered));
 
-      setUserRoleSuccess(`User ${email} was removed from the directory.`);
-      setTimeout(() => setUserRoleSuccess(''), 5000);
-    } catch (err) {
-      console.warn("Could not delete user:", err);
+        const cachedReqs: any[] = JSON.parse(localStorage.getItem('phdy_join_requests_cache') || '[]');
+        const filteredReqs = cachedReqs.filter(r => String(r.email || '').toLowerCase().trim() !== targetEmail);
+        localStorage.setItem('phdy_join_requests_cache', JSON.stringify(filteredReqs));
+      } catch {}
+
+      await Promise.all([fetchSpreadsheetUsers(), fetchSpreadsheetMembers()]);
+      setUserRoleSuccess(result.message || `User ${email} was removed from the database.`);
+      setTimeout(() => setUserRoleSuccess(''), 6000);
+    } catch (err: any) {
+      console.error("Could not delete user from DB:", err);
+      alert(`Failed to delete user from database: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setUpdatingUserEmail(null);
     }
   };
 
@@ -719,6 +679,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
             try {
               await supabase.from('profiles').update({
                 full_name: targetUser?.name || targetEmail.split('@')[0],
+                is_admin: targetRole === 'admin',
               }).eq('id', existingProf.id);
             } catch (e) {}
           } else {
@@ -726,6 +687,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
               await supabase.from('profiles').insert([{
                 full_name: targetUser?.name || targetEmail.split('@')[0],
                 email: targetEmail,
+                is_admin: targetRole === 'admin',
               }]);
             } catch (e) {}
           }
@@ -1004,34 +966,6 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     return await res.json();
   };
 
-  const handleMemberSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedFile) return alert("Photo is required. You can upload or capture one using the camera.");
-    setStatus('uploading');
-    try {
-      const cloudinaryData = await uploadToCloudinary(selectedFile, 'image');
-      setStatus('submitting');
-
-      if (isSupabaseConfigured()) {
-        await membershipService.addMember({
-          name: memberFormData.Name,
-          role: 'Active Member',
-          qualification: memberFormData.Qualification,
-          photo_url: cloudinaryData.secure_url
-        });
-      }
-
-      setStatus('success');
-      setMemberFormData({ Name: '', Age: '', Qualification: '', Motivation: '', IdNo: '' });
-      setSelectedFile(null); 
-      setPreviewUrl(null); 
-      fetchSpreadsheetMembers();
-      setTimeout(() => setStatus('idle'), 2000);
-    } catch (err) { 
-      setStatus('error'); 
-    }
-  };
-
   const handleAccountingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loggedInUser?.role !== 'admin') return alert("Admin access required.");
@@ -1157,13 +1091,18 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     } catch (err) { setStatus('error'); }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(`Are you sure you want to delete member ID ${id}?`)) return;
-    setDeletingId(id);
-    if (isSupabaseConfigured()) {
-      await membershipService.deleteMember(id);
+  const handleDelete = async (member: any) => {
+    const label = typeof member === 'string' ? member : (member?.Name || member?.["Id.No"] || 'member');
+    const dbId = typeof member === 'string' ? member : (member?.supabaseId || member?.id);
+    if (!window.confirm(`Are you sure you want to remove member "${label}"?`)) return;
+    setDeletingId(dbId || label);
+    if (isSupabaseConfigured() && dbId) {
+      const ok = await membershipService.deleteMember(dbId);
+      if (!ok && member?.["Id.No"]) {
+        await supabase.from('members').delete().eq('membership_number', member["Id.No"]);
+      }
     }
-    setTimeout(() => { fetchSpreadsheetMembers(); setDeletingId(null); }, 500);
+    setTimeout(() => { fetchSpreadsheetMembers(); setDeletingId(null); }, 400);
   };
 
   const handleApproveJoinRequest = async (req: any) => {
@@ -1220,94 +1159,110 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
         localStorage.setItem('phdy_registered_users_list', JSON.stringify(filtered));
       } catch (e) {}
 
-      // 3. Save approval directly to Supabase database (membership_requests and members_directory)
-      let supaUpdated = false;
+      // 3. Save approval directly to Supabase database (membership_requests and members)
       if (isSupabaseConfigured()) {
         try {
-          if (req.id && String(req.id).length > 5) {
-            await membershipService.updateRequestStatus(req.id, 'Approved');
-            supaUpdated = true;
-          }
-
-          // Also guarantee update across ID, user_id, email, and phone
-          const updatePayload = { status: 'Approved', reviewed_at: new Date().toISOString() };
-          if (req.id) {
-            await supabase.from('membership_requests').update(updatePayload).eq('id', req.id);
-            await supabase.from('membership_requests').update({ status: 'Approved' }).eq('id', req.id);
-          }
-          if (req.user_id) {
-            await supabase.from('membership_requests').update(updatePayload).eq('user_id', req.user_id);
-          }
-          if (finalEmailLower) {
-            await supabase.from('membership_requests').update(updatePayload).eq('email', finalEmailLower);
-            await supabase.from('membership_requests').update(updatePayload).ilike('email', finalEmailLower);
-          }
-          if (req.phone) {
-            await supabase.from('membership_requests').update(updatePayload).eq('phone', req.phone);
-          }
-          supaUpdated = true;
-
-          // Add to members table safely without foreign key violation on user_id
-          try {
-            const dobVal = req.dob && String(req.dob).trim() !== '' ? String(req.dob).split('T')[0] : null;
-            const randNum = `PHDY-${Math.floor(100000 + Math.random() * 900000)}`;
-
-            const memberPayload: any = {
-              membership_number: randNum,
-              full_name: req.fullName || finalEmailLower.split('@')[0],
-              phone: req.phone || null,
-              status: 'active'
-            };
-
-            if (dobVal) {
-              memberPayload.date_of_birth = dobVal;
-            }
-            if (req.qualification || req.education) {
-              memberPayload.qualification = req.qualification || req.education;
-            }
-            if (req.photoUrl || req.photo_url) {
-              memberPayload.photo_url = req.photoUrl || req.photo_url;
-            }
-
-            if (req.user_id && String(req.user_id).length > 10) {
-              try {
-                const { data: prof } = await supabase.from('profiles').select('id').eq('id', req.user_id).maybeSingle();
-                if (prof?.id) {
-                  memberPayload.user_id = prof.id;
-                }
-              } catch {}
-            }
-
-            await supabase.from('members').insert([memberPayload]);
-          } catch (e) {
+          let approvedViaRpc = false;
+          if (req.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.id))) {
             try {
-              await supabase.from('members').insert([{
-                full_name: req.fullName || finalEmailLower.split('@')[0],
-                status: 'active'
-              }]);
-            } catch (err) {}
-          }
-
-          // Also ensure profile in public.profiles exists safely (avoiding non-existent columns)
-          if (finalEmailLower) {
-            try {
-              const { data: existingProf } = await supabase
-                .from('profiles')
-                .select('id')
-                .eq('email', finalEmailLower)
-                .maybeSingle();
-
-              if (existingProf?.id) {
-                await supabase.from('profiles').update({
-                  full_name: req.fullName || finalEmailLower.split('@')[0],
-                }).eq('id', existingProf.id);
-              } else {
-                await supabase.from('profiles').insert([{
-                  full_name: req.fullName || finalEmailLower.split('@')[0],
-                  email: finalEmailLower,
-                }]);
+              const { error: rpcErr } = await supabase.rpc('approve_membership_request', {
+                request_id: req.id
+              });
+              if (!rpcErr) {
+                approvedViaRpc = true;
               }
-            } catch (pErr) {}
+            } catch {}
+          }
+
+          const nowIso = new Date().toISOString();
+          const dobVal = req.dob && String(req.dob).trim() !== '' ? String(req.dob).split('T')[0] : null;
+
+          if (!approvedViaRpc) {
+            if (req.id && String(req.id).length > 5) {
+              await membershipService.updateRequestStatus(req.id, 'Approved');
+            }
+
+            const updatePayload = { status: 'Approved', reviewed_at: nowIso };
+            if (req.id) {
+              await supabase.from('membership_requests').update(updatePayload).eq('id', req.id);
+            }
+            if (req.user_id) {
+              await supabase.from('membership_requests').update(updatePayload).eq('user_id', req.user_id);
+            }
+            if (finalEmailLower) {
+              await supabase.from('membership_requests').update(updatePayload).ilike('email', finalEmailLower);
+            }
+          }
+
+          // Resolve user_id and update/upsert member row with full registration details
+          let resolvedUserId: string | null = req.user_id && String(req.user_id).length > 10 ? String(req.user_id) : null;
+          if (!resolvedUserId && finalEmailLower) {
+            try {
+              const { data: profByEmail } = await supabase
+                .from('profiles')
+                .select('id, full_name')
+                .ilike('email', finalEmailLower)
+                .maybeSingle();
+              if (profByEmail?.id) resolvedUserId = profByEmail.id;
+            } catch {}
+          }
+
+          const resolvedName =
+            (req.fullName && !['applicant', 'member', 'phdy member'].includes(String(req.fullName).toLowerCase()))
+              ? req.fullName
+              : (finalEmailLower ? finalEmailLower.split('@')[0] : 'PHDY Member');
+
+          const memberUpdateFields: any = {
+            full_name: resolvedName,
+            phone: req.phone || null,
+            qualification: req.qualification || req.education || null,
+            reason_to_join: req.reason || null,
+            photo_url: req.photoUrl || req.photo_url || null,
+            joined_at: req.date || nowIso,
+            approved_at: nowIso,
+            status: 'active',
+          };
+          if (dobVal) memberUpdateFields.date_of_birth = dobVal;
+          if (resolvedUserId) memberUpdateFields.user_id = resolvedUserId;
+
+          let existingMemberId: string | null = null;
+          if (resolvedUserId) {
+            const { data: existingMem } = await supabase
+              .from('members')
+              .select('id')
+              .eq('user_id', resolvedUserId)
+              .maybeSingle();
+            if (existingMem?.id) existingMemberId = existingMem.id;
+          }
+
+          if (existingMemberId) {
+            await supabase.from('members').update(memberUpdateFields).eq('id', existingMemberId);
+          } else {
+            const randNum = `PHDY-${Math.floor(100000 + Math.random() * 900000)}`;
+            await supabase.from('members').insert([{
+              ...memberUpdateFields,
+              membership_number: randNum,
+            }]);
+          }
+
+          // Ensure profile in public.profiles reflects real name & active status
+          if (resolvedUserId) {
+            await supabase.from('profiles').update({
+              full_name: resolvedName,
+              status: 'active',
+            }).eq('id', resolvedUserId);
+          } else if (finalEmailLower) {
+            const { data: existingProf } = await supabase
+              .from('profiles')
+              .select('id')
+              .ilike('email', finalEmailLower)
+              .maybeSingle();
+            if (existingProf?.id) {
+              await supabase.from('profiles').update({
+                full_name: resolvedName,
+                status: 'active',
+              }).eq('id', existingProf.id);
+            }
           }
 
           // Automatically send activation / password setup email to the approved user
@@ -1701,27 +1656,46 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   }
 
   const handleCameraCapture = async (blob: Blob) => {
-    if (updatingMemberEmail) {
+    if (updatingMemberTarget) {
       try {
         setStatus('uploading');
         const file = new File([blob], `member_photo_${Date.now()}.jpg`, { type: 'image/jpeg' });
-        await uploadToCloudinary(file, 'image');
-        
+        const cloudinaryData = await uploadToCloudinary(file, 'image');
+        const newPhotoUrl = cloudinaryData?.secure_url;
+
+        if (newPhotoUrl && isSupabaseConfigured()) {
+          if (updatingMemberTarget.id) {
+            await supabase
+              .from('members')
+              .update({ photo_url: newPhotoUrl })
+              .eq('id', updatingMemberTarget.id);
+          } else if (updatingMemberTarget.userId) {
+            await supabase
+              .from('members')
+              .update({ photo_url: newPhotoUrl })
+              .eq('user_id', updatingMemberTarget.userId);
+          }
+
+          if (updatingMemberTarget.userId) {
+            await supabase
+              .from('membership_requests')
+              .update({ photo_url: newPhotoUrl })
+              .eq('user_id', updatingMemberTarget.userId);
+          }
+        }
+
         alert("Photo updated successfully!");
-        fetchSpreadsheetMembers();
+        await fetchSpreadsheetMembers();
       } catch (err) {
         alert("Failed to update photo");
       } finally {
         setStatus('idle');
-        setUpdatingMemberEmail(null);
+        setUpdatingMemberTarget(null);
         setIsCameraModalOpen(false);
       }
       return;
     }
-
-    const file = new File([blob], `member_photo_${Date.now()}.jpg`, { type: 'image/jpeg' });
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(blob));
+    setIsCameraModalOpen(false);
   };
 
   return (
@@ -1833,54 +1807,20 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           )}
 
           {activeTab === 'members' && (
-            <div className="space-y-12 animate-fadeIn">
-              {/* Member Add Form */}
-              <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-orange-50 max-w-3xl mx-auto">
-                <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight mb-8">Add New Group Member</h2>
-                <form onSubmit={handleMemberSubmit} className="space-y-6">
-                  <div className="flex flex-col items-center mb-8">
-                    <div className="relative group">
-                      <div onClick={() => fileInputRef.current?.click()} className="w-40 h-40 rounded-[2.5rem] border-4 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50 cursor-pointer hover:border-orange-300 transition-colors">
-                        {previewUrl ? <img src={previewUrl} className="w-full h-full object-cover" /> : <span className="text-xs text-gray-400 font-bold uppercase">Upload Photo</span>}
-                      </div>
-                      <button 
-                        type="button"
-                        onClick={() => setIsCameraModalOpen(true)}
-                        className="absolute -bottom-2 -right-2 w-12 h-12 bg-orange-600 text-white rounded-2xl flex items-center justify-center shadow-lg hover:bg-orange-700 active:scale-95 transition-all z-10"
-                        title="Capture photo from camera"
-                      >
-                        <Camera className="w-5 h-5" />
-                      </button>
-                    </div>
-                    <p className="mt-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Upload or Capture Member Photo</p>
-                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if(f){ setSelectedFile(f); setPreviewUrl(URL.createObjectURL(f)); } }} />
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <input required type="text" placeholder="Name" className="px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={memberFormData.Name} onChange={(e)=>setMemberFormData({...memberFormData, Name: e.target.value})} />
-                    <input required type="text" placeholder="ID Number" className="px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={memberFormData.IdNo} onChange={(e)=>setMemberFormData({...memberFormData, IdNo: e.target.value})} />
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <input required type="number" placeholder="Age" className="px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={memberFormData.Age} onChange={(e)=>setMemberFormData({...memberFormData, Age: e.target.value})} />
-                    <input required type="text" placeholder="Qualification" className="px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={memberFormData.Qualification} onChange={(e)=>setMemberFormData({...memberFormData, Qualification: e.target.value})} />
-                  </div>
-                  <textarea required placeholder="Motivation" className="w-full px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none h-32" value={memberFormData.Motivation} onChange={(e)=>setMemberFormData({...memberFormData, Motivation: e.target.value})} />
-                  <button type="submit" className="w-full py-5 bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest">{status === 'submitting' ? 'Saving...' : 'Register Member'}</button>
-                </form>
-              </div>
-
-              {/* Members Table */}
+            <div className="space-y-8 animate-fadeIn">
+              {/* Registered Members Table */}
               <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-100">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
                   <div>
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
-                        Live Aggregated Roster ({spreadsheetMembers.length} Members)
+                        Registered Members ({spreadsheetMembers.length} Members)
                       </span>
                     </div>
-                    <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight">Active Team Members</h2>
+                    <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight">Official PHDY Members</h2>
                     <p className="text-xs text-gray-500 mt-1">
-                      Consolidated automatically from <strong>Approved Join Requests</strong>, <strong>Active Users</strong>, and Founding Members. Synchronized with the public Members section.
+                      Showing officially approved members who registered through the <strong>PHDY Membership Registration Form</strong>.
                     </p>
                   </div>
                   <button onClick={fetchSpreadsheetMembers} className="px-5 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border border-orange-100">
@@ -1894,25 +1834,39 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                     <thead className="border-b border-gray-100">
                       <tr className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
                         <th className="pb-4">Member</th>
-                        <th className="pb-4">Qualification / Role</th>
-                        <th className="pb-4">Source / Origin</th>
+                        <th className="pb-4">Role & Qualification</th>
+                        <th className="pb-4">Contact & Dates</th>
                         <th className="pb-4">Status</th>
                         <th className="pb-4 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {spreadsheetMembers.map((m, idx) => (
-                        <tr key={idx} className="hover:bg-gray-50/50 transition-colors">
+                      {spreadsheetMembers.map((m, idx) => {
+                        const rowKey = String(m.supabaseId || m.userId || m["Id.No"] || idx);
+                        const hasPhoto = Boolean(m.ImageURL) && !failedMemberImages[rowKey];
+                        const initials = String(m.Name || 'M')
+                          .trim()
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((p: string) => p[0].toUpperCase())
+                          .join('') || 'M';
+                        return (
+                        <tr key={rowKey} className="hover:bg-gray-50/50 transition-colors">
                           <td className="py-4 pr-4">
                             <div className="flex items-center gap-3">
-                              <img 
-                                src={m.ImageURL || 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png'} 
-                                alt={m.Name} 
-                                className="w-12 h-12 object-cover rounded-2xl border border-gray-200 shadow-sm flex-shrink-0"
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).src = 'https://cdn-icons-png.flaticon.com/128/17798/17798443.png';
-                                }}
-                              />
+                              {hasPhoto ? (
+                                <img 
+                                  src={m.ImageURL} 
+                                  alt={m.Name} 
+                                  className="w-12 h-12 object-cover rounded-2xl border border-gray-200 shadow-sm flex-shrink-0"
+                                  onError={() => setFailedMemberImages(prev => ({ ...prev, [rowKey]: true }))}
+                                />
+                              ) : (
+                                <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-700 font-black text-sm flex items-center justify-center border border-orange-200 shadow-sm flex-shrink-0">
+                                  {initials}
+                                </div>
+                              )}
                               <div>
                                 <p className="font-bold text-gray-900 text-sm">{m.Name}</p>
                                 <span className="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
@@ -1923,13 +1877,13 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             </div>
                           </td>
                           <td className="py-4 pr-4">
-                            <p className="text-xs font-bold text-gray-700">{m.Qualification || 'Youth Leader'}</p>
-                            {m.Age && <p className="text-[11px] text-gray-400 mt-0.5">Age: {m.Age}</p>}
+                            <p className="text-xs font-bold text-gray-800">{formatMemberRole(m.Role)}</p>
+                            <p className="text-[11px] text-gray-500 mt-0.5">{m.Qualification || '—'}</p>
                           </td>
                           <td className="py-4 pr-4">
-                            <span className="text-[11px] font-bold text-gray-600 bg-gray-100 px-2.5 py-1 rounded-lg">
-                              {m.Source || 'Approved Member'}
-                            </span>
+                            <p className="text-xs font-semibold text-gray-700">{m.Phone || '—'}</p>
+                            {m.DOB && <p className="text-[11px] text-gray-400 mt-0.5">DOB: {formatDisplayDate(m.DOB)}</p>}
+                            {m.JoinedDate && <p className="text-[11px] text-gray-400 mt-0.5">Joined: {formatDisplayDate(m.JoinedDate)}</p>}
                           </td>
                           <td className="py-4 pr-4">
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[10px] font-black uppercase tracking-wider">
@@ -1949,7 +1903,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                               </button>
                               <button 
                                 onClick={() => {
-                                  setUpdatingMemberEmail(m.Email || m.email || m.Name);
+                                  setUpdatingMemberTarget({
+                                    id: m.supabaseId,
+                                    userId: m.userId,
+                                    email: m.Email || m.email,
+                                    name: m.Name,
+                                  });
                                   setIsCameraModalOpen(true);
                                 }}
                                 className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border border-blue-100"
@@ -1959,7 +1918,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                                 <span>Photo</span>
                               </button>
                               <button 
-                                onClick={()=>handleDelete(m["Id.No"])} 
+                                onClick={()=>handleDelete(m)} 
                                 className="text-red-500 hover:text-red-700 font-bold text-xs uppercase hover:underline"
                               >
                                 Remove
@@ -1967,11 +1926,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                       {spreadsheetMembers.length === 0 && (
                         <tr>
                           <td colSpan={5} className="py-12 text-center text-gray-400">
-                            No team members currently registered. Approved join requests and active users will appear here automatically.
+                            No registration-form members currently found. Approved join requests will appear here automatically.
                           </td>
                         </tr>
                       )}
@@ -2286,7 +2246,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
             const visibleRequests = spreadsheetJoinRequests.filter(req => {
               const st = getNormalizedStatus(req.status);
-              return st === 'In Progress';
+              if (joinRequestFilter === 'in_progress') return st === 'In Progress';
+              if (joinRequestFilter === 'approved') return st === 'Approved';
+              if (joinRequestFilter === 'rejected') return st === 'Rejected';
+              return true;
             });
 
             return (
@@ -2312,14 +2275,53 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                      {/* Filter Toggle - Simplified to only show In Progress */}
                       <div className="flex flex-wrap items-center bg-gray-100 p-1.5 rounded-2xl gap-1">
                         <button
                           type="button"
-                          className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-amber-500 text-white shadow-sm"
+                          onClick={() => setJoinRequestFilter('in_progress')}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                            joinRequestFilter === 'in_progress'
+                              ? 'bg-amber-500 text-white shadow-sm'
+                              : 'text-gray-600 hover:bg-gray-200'
+                          }`}
                         >
                           <Clock className="w-3.5 h-3.5" />
                           <span>In Progress ({inProgressCount})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setJoinRequestFilter('approved')}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                            joinRequestFilter === 'approved'
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : 'text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approved ({approvedCount})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setJoinRequestFilter('rejected')}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                            joinRequestFilter === 'rejected'
+                              ? 'bg-rose-600 text-white shadow-sm'
+                              : 'text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Rejected ({rejectedCount})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setJoinRequestFilter('all')}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                            joinRequestFilter === 'all'
+                              ? 'bg-slate-800 text-white shadow-sm'
+                              : 'text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          All ({spreadsheetJoinRequests.length})
                         </button>
                       </div>
 
@@ -2345,7 +2347,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       <p className="text-xl font-black text-amber-700 mt-1">{inProgressCount}</p>
                     </div>
                     <div className="bg-emerald-50/60 border border-emerald-100 p-4 rounded-2xl">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Approved (In Users)</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Approved (In Members)</p>
                       <p className="text-xl font-black text-emerald-700 mt-1">{approvedCount}</p>
                     </div>
                     <div className="bg-rose-50/60 border border-rose-100 p-4 rounded-2xl">
@@ -2361,7 +2363,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         <tr className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
                           <th className="pb-4">Photo</th>
                           <th className="pb-4">Applicant</th>
-                          <th className="pb-4">Address</th>
+                          <th className="pb-4">Qualification & DOB</th>
                           <th className="pb-4">Reason / Motivation</th>
                           <th className="pb-4">Request Status</th>
                           <th className="pb-4 text-right">Actions</th>
@@ -2382,8 +2384,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                                     className="w-16 h-16 object-cover rounded-2xl border border-gray-200 shadow-sm" 
                                   />
                                 ) : (
-                                  <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center text-xs font-bold text-gray-400 border border-gray-200">
-                                    N/A
+                                  <div className="w-16 h-16 bg-orange-50 rounded-2xl flex items-center justify-center text-sm font-black text-orange-600 border border-orange-100">
+                                    {(req.fullName || 'A').charAt(0).toUpperCase()}
                                   </div>
                                 )}
                               </td>
@@ -2398,16 +2400,14 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                                 {req.phone && (
                                   <p className="text-xs text-gray-500 mt-0.5">Phone: {req.phone}</p>
                                 )}
-                                {req.dob && (
-                                  <p className="text-xs text-gray-400 mt-0.5">DOB: {req.dob}</p>
-                                )}
                                 {req.date && (
                                   <p className="text-[10px] text-gray-400 font-mono mt-1">Submitted: {formatDisplayDate(req.date)}</p>
                                 )}
                               </td>
 
                               <td className="py-4 pr-4 text-xs text-gray-600 max-w-[200px] break-words align-top leading-relaxed">
-                                {req.address || <span className="text-gray-300 italic">Not provided</span>}
+                                <p className="font-semibold text-gray-800">{req.qualification || <span className="text-gray-300 italic font-normal">Not provided</span>}</p>
+                                {req.dob && <p className="text-[11px] text-gray-500 mt-0.5">DOB: {formatDisplayDate(req.dob)}</p>}
                               </td>
 
                               <td className="py-4 pr-4 text-xs text-gray-600 max-w-[220px] break-words align-top leading-relaxed">
@@ -2814,9 +2814,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
                                   {!isCurrentUser && (
                                     <button
-                                      onClick={() => handleDeleteUser(u.email)}
-                                      className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
-                                      title="Remove user"
+                                      onClick={() => handleDeleteUser(u)}
+                                      disabled={isUpdating}
+                                      className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all disabled:opacity-50"
+                                      title="Permanently delete user from DB"
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>

@@ -31,6 +31,8 @@ export interface OfficialMember {
   user_id: string;
   membership_number: string;
   full_name: string;
+  email?: string | null;
+  role?: string | null;
   photo_url: string | null;
   date_of_birth: string | null;
   phone: string | null;
@@ -42,6 +44,7 @@ export interface OfficialMember {
   status: 'active' | 'inactive' | 'suspended';
   created_at?: string;
   updated_at?: string;
+  profiles?: UserProfile;
 }
 
 export const authService = {
@@ -224,26 +227,43 @@ export const authService = {
   async getCurrentMember(userId: string): Promise<OfficialMember | null> {
     if (!isSupabaseConfigured()) return null;
 
-    try {
-      const { data, error } = await supabase
-        .from('members')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
+    const isPlaceholderName = (val?: string | null): boolean => {
+      const s = String(val || '').trim().toLowerCase();
+      return !s || s === 'phdy member' || s === 'member' || s === 'applicant' || s === 'registered user';
+    };
 
-      if (data && (data.status === 'active' || data.status === 'approved' || data.status === 'Approved')) {
-        return data as OfficialMember;
+    try {
+      const [{ data }, { data: prof }, { data: reqData }] = await Promise.all([
+        supabase.from('members').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.from('profiles').select('id, full_name, email, status, is_admin').eq('id', userId).maybeSingle(),
+        supabase.from('membership_requests').select('*').eq('user_id', userId).maybeSingle(),
+      ]);
+
+      const resolvedName = !isPlaceholderName(prof?.full_name)
+        ? String(prof!.full_name).trim()
+        : !isPlaceholderName(data?.full_name)
+        ? String(data!.full_name).trim()
+        : prof?.email
+        ? String(prof.email).split('@')[0]
+        : 'PHDY Member';
+
+      if (data && ['active', 'approved'].includes(String(data.status || '').toLowerCase())) {
+        return {
+          ...data,
+          full_name: resolvedName,
+          email: prof?.email || (reqData as any)?.email || null,
+          role: prof?.is_admin ? 'Administrator' : 'PHDY Member',
+          photo_url: data.photo_url || reqData?.photo_url || null,
+          date_of_birth: data.date_of_birth || reqData?.date_of_birth || null,
+          phone: data.phone || reqData?.phone || null,
+          qualification: data.qualification || reqData?.qualification || null,
+          reason_to_join: data.reason_to_join || reqData?.reason_to_join || null,
+          joined_at: data.joined_at || reqData?.submitted_at || data.approved_at || data.created_at,
+          approved_at: data.approved_at || reqData?.reviewed_at || data.joined_at || data.created_at,
+        } as OfficialMember;
       }
-    } catch {}
 
-    // Fallback: Check membership_requests table if approved manually in database
-    try {
-      const { data: reqData } = await supabase
-        .from('membership_requests')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-
+      // Fallback: Check membership_requests table if approved manually in database
       if (reqData) {
         const st = String(reqData.status || '').trim().toLowerCase();
         if (st === 'approved' || st === 'active' || st === 'accepted') {
@@ -251,14 +271,16 @@ export const authService = {
             id: reqData.id,
             user_id: userId,
             membership_number: `PHDY-${Math.floor(100000 + Math.random() * 900000)}`,
-            full_name: reqData.full_name || 'PHDY Member',
+            full_name: !isPlaceholderName(resolvedName) ? resolvedName : (reqData.full_name || 'PHDY Member'),
+            email: prof?.email || reqData.email || null,
+            role: prof?.is_admin ? 'Administrator' : 'PHDY Member',
             photo_url: reqData.photo_url || null,
             date_of_birth: reqData.date_of_birth || null,
             phone: reqData.phone || null,
             qualification: reqData.qualification || null,
             reason_to_join: reqData.reason_to_join || null,
             joined_at: reqData.submitted_at || new Date().toISOString(),
-            approved_at: new Date().toISOString(),
+            approved_at: reqData.reviewed_at || new Date().toISOString(),
             status: 'active',
           };
 

@@ -16,6 +16,7 @@ import { BecomeMemberPage } from './pages/BecomeMemberPage';
 import { MembershipStatusPage } from './pages/MembershipStatusPage';
 import { MyMembershipPage } from './pages/MyMembershipPage';
 import { UserProfilePage } from './pages/UserProfilePage';
+import FinancePage from './pages/FinancePage';
 import Footer from './components/Footer';
 import { SupabaseConnectionTester } from './components/SupabaseConnectionTester';
 
@@ -34,7 +35,8 @@ export type Page =
   | 'become-member'
   | 'membership-status'
   | 'my-membership'
-  | 'profile';
+  | 'profile'
+  | 'finance';
 
 export interface LoggedInUser {
   email: string;
@@ -53,10 +55,14 @@ const AppContent: React.FC = () => {
   } : null;
 
   useEffect(() => {
-    const handleOpenSupabaseTester = () => setIsSupabaseTesterOpen(true);
+    const handleOpenSupabaseTester = () => {
+      if (isAdmin) {
+        setIsSupabaseTesterOpen(true);
+      }
+    };
     window.addEventListener('open-supabase-tester', handleOpenSupabaseTester);
     return () => window.removeEventListener('open-supabase-tester', handleOpenSupabaseTester);
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -91,7 +97,8 @@ const AppContent: React.FC = () => {
         'become-member',
         'membership-status',
         'my-membership',
-        'profile'
+        'profile',
+        'finance'
       ];
 
       if (validPages.includes(path)) {
@@ -117,7 +124,7 @@ const AppContent: React.FC = () => {
     }
 
     // 2. Member protection
-    if (page === 'internal' && !isMember) {
+    if ((page === 'internal' || page === 'finance') && !isMember && !isAdmin) {
       setCurrentPage('login');
       window.location.hash = 'login';
       window.scrollTo(0, 0);
@@ -202,6 +209,12 @@ const AppContent: React.FC = () => {
           return <LoginPage loggedInUser={loggedInUser} onLoginSuccess={onLoginSuccess} onNavigate={navigateTo} />;
         }
         return <PHDYInternalPage onNavigate={navigateTo} loggedInUser={loggedInUser} onLoginSuccess={onLoginSuccess} onLogout={onLogout} />;
+
+      case 'finance':
+        if (!isMember && !isAdmin) {
+          return <LoginPage loggedInUser={loggedInUser} onLoginSuccess={onLoginSuccess} onNavigate={navigateTo} />;
+        }
+        return <FinancePage onNavigate={navigateTo} loggedInUser={loggedInUser} />;
       
       case 'contact':
         return <ContactPage />;
@@ -236,13 +249,17 @@ const AppContent: React.FC = () => {
       <Footer 
         onNavClick={navigateTo} 
         loggedInUser={loggedInUser} 
-        onOpenSupabaseTester={() => setIsSupabaseTesterOpen(true)}
+        onOpenSupabaseTester={() => {
+          if (isAdmin) setIsSupabaseTesterOpen(true);
+        }}
       />
 
-      <SupabaseConnectionTester 
-        isOpen={isSupabaseTesterOpen} 
-        onClose={() => setIsSupabaseTesterOpen(false)} 
-      />
+      {isAdmin && (
+        <SupabaseConnectionTester 
+          isOpen={isSupabaseTesterOpen} 
+          onClose={() => setIsSupabaseTesterOpen(false)} 
+        />
+      )}
     </div>
   );
 };

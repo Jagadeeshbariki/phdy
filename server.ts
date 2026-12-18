@@ -4,6 +4,12 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import axios from "axios";
 import proj4 from "proj4";
+import { createClient } from "@supabase/supabase-js";
+
+const DESIGNATED_ADMIN_EMAILS = new Set([
+  "vyomanautjagadeesh@gmail.com",
+  "admin@phdy.org",
+]);
 
 // Define EPSG:7755 (India NSF LCC)
 const EPSG7755 = "+proj=lcc +lat_1=12.472955 +lat_2=35.1728044444444 +lat_0=24 +lon_0=80 +x_0=4000000 +y_0=4000000 +datum=WGS84 +units=m +no_defs";
@@ -55,6 +61,7 @@ function reprojectGeoJsonIfNeeded(jsonData: any) {
 async function startServer() {
   const app = express();
   const PORT = 3000;
+  app.use(express.json({ limit: "2mb" }));
 
   // Supabase runtime config endpoint
   app.get("/api/supabase-config", (_req, res) => {
@@ -67,6 +74,139 @@ async function startServer() {
       anonKey: key,
       configured: Boolean(cleanUrl && key && cleanUrl.startsWith("https://"))
     });
+  });
+
+  // Read-only endpoint returning PHDY Finance SQL migration script for admin copy-paste setup
+  app.get("/api/finance-schema-sql", (_req, res) => {
+    try {
+      const sqlPath = path.join(process.cwd(), "scripts", "phdy_finance_schema.sql");
+      if (!fs.existsSync(sqlPath)) {
+        return res.status(404).json({ error: "Migration script not found." });
+      }
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return res.send(fs.readFileSync(sqlPath, "utf8"));
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Unable to read SQL file." });
+    }
+  });
+
+  // Admin-only endpoint to delete a user from auth.users + public tables when service role key is configured
+  app.post("/api/admin/delete-user", async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    try {
+      const rawUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
+      const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/+$/, "");
+      const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_KEY || "";
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+      if (!supabaseUrl || !anonKey) {
+        return res.status(200).json({ configured: false, deleted: false, reason: "supabase_env_missing" });
+      }
+
+      const authHeader = String(req.headers.authorization || "");
+      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      if (!token) {
+        return res.status(401).json({ error: "Missing authorization bearer token." });
+      }
+
+      const callerClient = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+
+      const { data: userData, error: userErr } = await callerClient.auth.getUser(token);
+      if (userErr || !userData?.user) {
+        return res.status(401).json({ error: "Invalid or expired session token." });
+      }
+
+      const caller = userData.user;
+      const callerEmail = String(caller.email || "").toLowerCase().trim();
+      const { data: callerProfile } = await callerClient
+        .from("profiles")
+        .select("is_admin, status")
+        .eq("id", caller.id)
+        .maybeSingle();
+
+      const callerIsAdmin =
+        (callerProfile?.is_admin === true && callerProfile?.status !== "blocked") ||
+        DESIGNATED_ADMIN_EMAILS.has(callerEmail);
+
+      if (!callerIsAdmin) {
+        return res.status(403).json({ error: "Forbidden: Administrator privileges required." });
+      }
+
+      const targetUserIdInput = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
+      const targetEmailInput = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+
+      if (!targetUserIdInput && !targetEmailInput) {
+        return res.status(400).json({ error: "Target userId or email is required." });
+      }
+
+      if (targetUserIdInput === caller.id || (targetEmailInput && targetEmailInput === callerEmail)) {
+        return res.status(400).json({ error: "Administrators cannot delete their own account." });
+      }
+
+      if (!serviceRoleKey) {
+        return res.status(200).json({
+          configured: false,
+          deleted: false,
+          reason: "service_role_missing",
+        });
+      }
+
+      const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
+      let resolvedUserId = targetUserIdInput;
+      if (!resolvedUserId && targetEmailInput) {
+        const { data: profMatch } = await adminClient
+          .from("profiles")
+          .select("id")
+          .ilike("email", targetEmailInput)
+          .maybeSingle();
+        if (profMatch?.id) {
+          resolvedUserId = profMatch.id;
+        } else {
+          const { data: authList } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+          const usersList: Array<{ id?: string; email?: string }> = (authList as any)?.users || [];
+          const authMatch = usersList.find(
+            (u) => String(u?.email || "").toLowerCase().trim() === targetEmailInput
+          );
+          if (authMatch?.id) {
+            resolvedUserId = authMatch.id;
+          }
+        }
+      }
+
+      if (resolvedUserId) {
+        await adminClient.from("members").delete().eq("user_id", resolvedUserId);
+        await adminClient.from("membership_requests").delete().eq("user_id", resolvedUserId);
+        await adminClient.from("profiles").delete().eq("id", resolvedUserId);
+      }
+      if (targetEmailInput) {
+        await adminClient.from("membership_requests").delete().ilike("email", targetEmailInput);
+        await adminClient.from("profiles").delete().ilike("email", targetEmailInput);
+      }
+
+      let authDeleted = false;
+      if (resolvedUserId) {
+        const { error: delAuthErr } = await adminClient.auth.admin.deleteUser(resolvedUserId);
+        if (!delAuthErr) {
+          authDeleted = true;
+        }
+      }
+
+      return res.status(200).json({
+        configured: true,
+        deleted: true,
+        authDeleted,
+        userId: resolvedUserId || null,
+      });
+    } catch (err: any) {
+      console.error("[/api/admin/delete-user] Error:", err?.message || err);
+      return res.status(500).json({ error: err?.message || "Failed to delete user." });
+    }
   });
 
   // Dedicated endpoints for local bundled geojson data (zero failure, 100% reliable)

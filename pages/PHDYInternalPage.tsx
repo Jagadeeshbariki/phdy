@@ -1,56 +1,57 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { LoggedInUser, Page } from '../App';
-import { PHDYFundTransaction } from '../types';
+import { PHDYFundTransaction, PHDYResolution, getCurrentFinancialYear } from '../types';
 import { INITIAL_PHDY_FUNDS, PHDY_INTERNAL_RESOLUTIONS, PHDY_INTERNAL_ASSETS } from '../PHDYFundsData';
-import { 
-  Wallet, 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  Search, 
-  Filter, 
-  RefreshCw, 
-  Download, 
-  Plus, 
-  FileText, 
-  Layers, 
-  BookOpen, 
-  CheckCircle2, 
-  AlertCircle, 
-  ExternalLink, 
-  HelpCircle, 
-  X, 
-  CreditCard,
+import {
+  Wallet,
+  ArrowUpRight,
+  ArrowDownRight,
+  Search,
+  RefreshCw,
+  Download,
+  Plus,
+  FileText,
+  Layers,
+  BookOpen,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  X,
   Building2,
-  Calendar,
-  DollarSign,
   User,
-  Tag,
   Lock,
   ShieldCheck,
   KeyRound,
   LogOut,
-  Copy,
   Trash2,
-  Camera
+  Camera,
+  Receipt,
+  Edit3,
+  Database,
+  Eye,
+  Upload,
+  Users,
+  FileCheck2
 } from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend, 
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
   ResponsiveContainer,
   AreaChart,
   Area
 } from 'recharts';
 import CameraModal from '../components/CameraModal';
 import { isSupabaseConfigured, phdyFundsService, supabase, membershipService } from '../lib/supabaseClient';
+import { useAuth } from '../src/auth/AuthProvider';
 
 const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
 const CLOUDINARY_UPLOAD_PRESET = 'phdy_website';
-const CACHE_KEY = 'phdy_internal_funds_cache_v2';
+const CACHE_KEY = 'phdy_internal_funds_cache_v3';
+const RESOLUTIONS_CACHE_KEY = 'phdy_internal_resolutions_cache_v1';
 
 interface PHDYInternalPageProps {
   onNavigate: (page: Page) => void;
@@ -60,14 +61,63 @@ interface PHDYInternalPageProps {
 }
 
 type InternalSubsection = 'funds' | 'resolutions' | 'assets' | 'guidelines';
+type FundsTab = 'transactions' | 'withdrawals' | 'member_summary' | 'analytics';
 
-const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({ 
-  onNavigate, 
-  loggedInUser, 
-  onLoginSuccess, 
-  onLogout 
+const isSafeHttpUrl = (url?: string): boolean => {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
+const csvSafeCell = (val: string | number | undefined | null): string => {
+  const s = String(val ?? '');
+  const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+};
+
+const formatINR = (amount: number): string => {
+  return `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
+};
+
+const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
+  onNavigate,
+  loggedInUser,
+  onLoginSuccess,
+  onLogout
 }) => {
-  const [activeSubsection, setActiveSubsection] = useState<InternalSubsection>('funds');
+  const { isAdmin: authIsAdmin, user: authUser, profile: authProfile, membership: authMembership } = useAuth();
+
+  const roleLower = String(loggedInUser?.role || '').toLowerCase();
+  const isAdmin = Boolean(
+    authIsAdmin ||
+    (loggedInUser && (roleLower === 'admin' || roleLower === 'super_admin'))
+  );
+  const isAuthorized = Boolean(
+    isAdmin ||
+    (loggedInUser &&
+      (roleLower === 'phdy_member' ||
+        roleLower === 'member' ||
+        roleLower === 'treasurer' ||
+        roleLower === 'tressurer'))
+  );
+  const canAccessFunds = isAdmin;
+  const canManageFunds = isAdmin;
+
+  const [activeSubsection, setActiveSubsection] = useState<InternalSubsection>(() =>
+    isAdmin ? 'funds' : 'resolutions'
+  );
+
+  // Enforce non-admin restriction: PHDY Funds is strictly hidden/blocked for all non-admins
+  useEffect(() => {
+    if (!canAccessFunds && activeSubsection === 'funds') {
+      setActiveSubsection('resolutions');
+    }
+  }, [canAccessFunds, activeSubsection]);
+
   const [funds, setFunds] = useState<PHDYFundTransaction[]>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -76,12 +126,39 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch (e) {
-        console.warn('Failed to load cached funds:', e);
-      }
+      } catch {}
     }
     return INITIAL_PHDY_FUNDS;
   });
+
+  const [resolutions, setResolutions] = useState<PHDYResolution[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(RESOLUTIONS_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return PHDY_INTERNAL_RESOLUTIONS.map((r) => ({
+      id: r.id,
+      title: r.title,
+      resolution_date: r.date,
+      summary: r.summary,
+      passed_by: r.passedBy,
+      status: r.status
+    }));
+  });
+
+  const [activeMembers, setActiveMembers] = useState<any[]>([]);
+  const [schemaReady, setSchemaReady] = useState<{ fundsReady: boolean; resolutionsReady: boolean }>({
+    fundsReady: true,
+    resolutionsReady: true
+  });
+  const [realtimeConnected, setRealtimeConnected] = useState<boolean>(false);
+  const [dataSourceLabel, setDataSourceLabel] = useState<'supabase' | 'baseline'>('baseline');
+  const [isSeedingDb, setIsSeedingDb] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -89,23 +166,48 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   const [filterType, setFilterType] = useState<'All' | 'Credit' | 'Debit'>('All');
   const [filterMonth, setFilterMonth] = useState<string>('All');
   const [filterAmountStatus, setFilterAmountStatus] = useState<'paid_only' | 'all' | 'zero_only'>('paid_only');
-  const [fundViewTab, setFundViewTab] = useState<'transactions' | 'member_summary'>('transactions');
+  const [fundViewTab, setFundViewTab] = useState<FundsTab>('transactions');
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
+
+  // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingTxnId, setEditingTxnId] = useState<string | null>(null);
   const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
 
-  // Add Transaction Form State
+  // Proof / Bill & Resolution Inspection Modals
+  const [previewBillTxn, setPreviewBillTxn] = useState<PHDYFundTransaction | null>(null);
+  const [previewResolution, setPreviewResolution] = useState<PHDYResolution | null>(null);
+
+  // Add Resolution Modal
+  const [isAddResolutionOpen, setIsAddResolutionOpen] = useState(false);
+  const [resolutionForm, setResolutionForm] = useState({
+    id: '',
+    title: '',
+    resolution_date: new Date().toISOString().split('T')[0],
+    summary: '',
+    passed_by: 'General Body & Executive Committee',
+    status: 'Approved',
+    approved_budget: ''
+  });
+  const [resolutionSubmitting, setResolutionSubmitting] = useState(false);
+  const [resolutionError, setResolutionError] = useState('');
+
+  // Add/Edit Transaction Form State
   const [formState, setFormState] = useState({
     date: new Date().toISOString().split('T')[0],
     name: '',
     type: 'Credit',
     amount: '',
     purpose: '',
-    category: 'General Contribution',
+    category: 'Monthly Dues',
     mode: 'UPI',
+    voucherNo: '',
+    resolutionId: '',
+    resolutionTitle: '',
+    financialYear: getCurrentFinancialYear(),
+    notes: '',
     billLink: ''
   });
   const [formFile, setFormFile] = useState<File | null>(null);
@@ -119,10 +221,6 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const roleLower = String(loggedInUser?.role || '').toLowerCase();
-  const isAuthorized = Boolean(loggedInUser && (roleLower === 'phdy_member' || roleLower === 'admin' || roleLower === 'treasurer' || roleLower === 'tressurer'));
-  const canManageFunds = Boolean(loggedInUser && (roleLower === 'admin' || roleLower === 'treasurer' || roleLower === 'tressurer'));
-
   const handleMemberLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
@@ -131,7 +229,6 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       const emailLower = loginEmail.trim().toLowerCase();
       const pass = loginPassword;
 
-      // 1. Try Supabase Auth first
       if (isSupabaseConfigured()) {
         try {
           const { data, error } = await supabase.auth.signInWithPassword({
@@ -139,7 +236,23 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             password: pass
           });
           if (!error && data?.user) {
-            const role = data.user.user_metadata?.role || 'phdy_member';
+            const { data: prof } = await supabase
+              .from('profiles')
+              .select('is_admin, status')
+              .eq('id', data.user.id)
+              .maybeSingle();
+
+            if (prof?.status === 'blocked') {
+              await supabase.auth.signOut();
+              throw new Error('Your account access has been revoked by an administrator.');
+            }
+
+            const isDesignated =
+              emailLower === 'vyomanautjagadeesh@gmail.com' || emailLower === 'admin@phdy.org';
+            const role =
+              prof?.is_admin || isDesignated
+                ? 'admin'
+                : data.user.user_metadata?.role || 'phdy_member';
             const rLower = String(role).toLowerCase();
             if (rLower === 'admin' || rLower === 'phdy_member' || rLower === 'treasurer' || rLower === 'tressurer') {
               if (onLoginSuccess) {
@@ -148,26 +261,28 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               setIsLoggingIn(false);
               return;
             } else {
-              setLoginError("Access denied. Your account is registered, but pending Administrator approval as a verified PHDY Member or Treasurer.");
+              setLoginError(
+                'Access denied. Your account is registered, but pending Administrator approval as a verified PHDY Member.'
+              );
               setIsLoggingIn(false);
               return;
             }
           }
-        } catch (authErr) {
-          console.warn("[Supabase Auth] Login notice:", authErr);
+        } catch (authErr: any) {
+          if (authErr?.message?.includes('revoked')) throw authErr;
+          console.warn('[Supabase Auth] Login notice:', authErr);
         }
       }
 
-      // 2. Check system user directory
       const savedUsers: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
-      const found = savedUsers.find(u => String(u.email || '').toLowerCase().trim() === emailLower);
+      const found = savedUsers.find((u) => String(u.email || '').toLowerCase().trim() === emailLower);
 
       if (found) {
         if (found.status === 'Pending Approval') {
-          throw new Error("Your account is currently pending Administrator approval. Please contact the Admin.");
+          throw new Error('Your account is currently pending Administrator approval. Please contact the Admin.');
         }
         if (found.password && found.password !== pass) {
-          throw new Error("Incorrect password. Please verify your password or use 'Forgot Password / Reset OTP'.");
+          throw new Error('Incorrect password. Please verify your password.');
         }
         const role = String(found.role || 'user').toLowerCase();
         if (role === 'admin' || role === 'phdy_member' || role === 'treasurer' || role === 'tressurer') {
@@ -177,11 +292,11 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
           setIsLoggingIn(false);
           return;
         } else {
-          throw new Error("Access restricted. Your account is not approved for PHDY Internal Treasury access.");
+          throw new Error('Access restricted. Your account is not approved for PHDY Internal access.');
         }
       }
 
-      throw new Error("Invalid credentials or account not approved for PHDY Internal Treasury access.");
+      throw new Error('Invalid credentials or account not approved for PHDY Internal access.');
     } catch (err: any) {
       setLoginError(err.message || 'Authentication failed.');
     } finally {
@@ -189,116 +304,246 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
     }
   };
 
-  // Fetch from Supabase or local cache
-  const fetchFundsFromDatabase = async (showSyncIndicator = false) => {
+  const fetchAllAccountingData = useCallback(async (showSyncIndicator = false) => {
     if (showSyncIndicator) setIsSyncing(true);
     else setIsLoading(true);
 
-    // 1. Try Supabase first if configured
-    if (isSupabaseConfigured()) {
-      try {
-        const supabaseData = await phdyFundsService.getTransactions();
-        if (supabaseData && supabaseData.length > 0) {
-          const mappedFunds: PHDYFundTransaction[] = supabaseData.map((row: any) => ({
-            id: row.id,
-            date: row.transaction_date,
-            name: row.contributor_or_payee,
-            type: row.type,
-            amount: Number(row.amount),
-            purpose: row.purpose,
-            category: row.category,
-            mode: row.payment_mode,
-            receiptUrl: row.receipt_voucher_url,
-            balanceAfter: row.balance_after ? Number(row.balance_after) : undefined
-          }));
-          setFunds(mappedFunds);
-          setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-          try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(mappedFunds));
-          } catch {}
-          setIsLoading(false);
-          setIsSyncing(false);
-          return;
+    try {
+      if (isSupabaseConfigured()) {
+        const [txRes, resRes, membersRes] = await Promise.all([
+          canAccessFunds ? phdyFundsService.getTransactions() : Promise.resolve({ rows: null, tableExists: false }),
+          phdyFundsService.getResolutions(),
+          membershipService.getActiveMembers()
+        ]);
+
+        if (Array.isArray(membersRes)) {
+          setActiveMembers(membersRes);
         }
-      } catch (err) {
-        console.warn("[Supabase] Failed to fetch funds:", err);
+
+        if (resRes.tableExists) {
+          setSchemaReady((prev) => ({ ...prev, resolutionsReady: true }));
+          if (resRes.rows && resRes.rows.length > 0) {
+            const mappedRes: PHDYResolution[] = resRes.rows.map((r: any) => ({
+              id: r.id,
+              title: r.title,
+              resolution_date: r.resolution_date,
+              summary: r.summary,
+              passed_by: r.passed_by || 'Executive Committee',
+              status: r.status || 'Approved',
+              approved_budget: r.approved_budget ? Number(r.approved_budget) : undefined,
+              created_at: r.created_at
+            }));
+            setResolutions(mappedRes);
+            try {
+              localStorage.setItem(RESOLUTIONS_CACHE_KEY, JSON.stringify(mappedRes));
+            } catch {}
+          }
+        } else {
+          setSchemaReady((prev) => ({ ...prev, resolutionsReady: false }));
+        }
+
+        if (canAccessFunds) {
+          if (txRes.tableExists) {
+            setSchemaReady((prev) => ({ ...prev, fundsReady: true }));
+            if (txRes.rows && txRes.rows.length > 0) {
+              const mappedFunds: PHDYFundTransaction[] = txRes.rows.map((row: any) => ({
+                id: row.id,
+                date: row.transaction_date,
+                name: row.contributor_or_payee,
+                type: row.type,
+                amount: Number(row.amount) || 0,
+                purpose: row.purpose || '',
+                category: row.category || 'General',
+                mode: row.payment_mode || 'UPI',
+                receiptUrl: row.receipt_voucher_url || '',
+                voucherNo: row.voucher_no || '',
+                resolutionId: row.resolution_id || '',
+                resolutionTitle: row.resolution_title || '',
+                financialYear: row.financial_year || getCurrentFinancialYear(),
+                notes: row.notes || '',
+                createdBy: row.created_by || '',
+                createdAt: row.created_at || '',
+                balanceAfter: row.balance_after ? Number(row.balance_after) : undefined
+              }));
+              setFunds(mappedFunds);
+              setDataSourceLabel('supabase');
+              setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+              try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify(mappedFunds));
+              } catch {}
+              return;
+            } else {
+              // Table exists in Supabase but has 0 rows yet
+              setDataSourceLabel('baseline');
+            }
+          } else {
+            setSchemaReady((prev) => ({ ...prev, fundsReady: false }));
+            setDataSourceLabel('baseline');
+          }
+        }
       }
+
+      // Local cache / initial baseline fallback
+      if (canAccessFunds) {
+        try {
+          const cached = localStorage.getItem(CACHE_KEY);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setFunds(parsed);
+            } else {
+              setFunds(INITIAL_PHDY_FUNDS);
+            }
+          } else {
+            setFunds(INITIAL_PHDY_FUNDS);
+          }
+        } catch {
+          setFunds(INITIAL_PHDY_FUNDS);
+        }
+      }
+      setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    } finally {
+      setIsLoading(false);
+      setIsSyncing(false);
     }
+  }, [canAccessFunds]);
 
-    // 2. Fallback to cached or bundled initial funds
+  const fetchUserProfile = useCallback(async () => {
+    const emailLower = (loggedInUser?.email || authUser?.email || '').toLowerCase();
+    const currentUserId = authUser?.id || '';
     try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setFunds(parsed);
-          setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-          setIsLoading(false);
-          setIsSyncing(false);
-          return;
-        }
-      }
-    } catch {}
-
-    setFunds(INITIAL_PHDY_FUNDS);
-    setLastSyncTime('Loaded');
-    setIsLoading(false);
-    setIsSyncing(false);
-  };
-
-  useEffect(() => {
-    fetchFundsFromDatabase();
-    fetchUserProfile();
-  }, []);
-
-  const fetchUserProfile = async () => {
-    if (!loggedInUser?.email) return;
-    try {
-      const emailLower = loggedInUser.email.toLowerCase();
       if (isSupabaseConfigured()) {
         const members = await membershipService.getActiveMembers();
         if (members && Array.isArray(members)) {
-          const current = members.find((m: any) => String(m.email || m.Email || '').toLowerCase() === emailLower);
+          const current = members.find(
+            (m: any) =>
+              (currentUserId && m.user_id === currentUserId) ||
+              (emailLower && String(m.email || m.Email || '').toLowerCase() === emailLower)
+          );
           if (current) {
             setUserProfile(current);
             return;
           }
         }
       }
-      const savedUsers: any[] = JSON.parse(localStorage.getItem('phdy_registered_users_list') || '[]');
-      const localCurrent = savedUsers.find((u: any) => String(u.email || '').toLowerCase() === emailLower);
-      if (localCurrent) {
-        setUserProfile(localCurrent);
+      if (authMembership || authProfile) {
+        setUserProfile({
+          name: authMembership?.full_name || authProfile?.full_name || '',
+          email: authProfile?.email || emailLower,
+          photo_url: authMembership?.photo_url || '',
+          membership_number: authMembership?.membership_number || '',
+          role: authMembership?.role || (authIsAdmin ? 'Administrator' : 'PHDY Member')
+        });
       }
-    } catch (e) {}
+    } catch {}
+  }, [loggedInUser?.email, authUser?.id, authUser?.email, authMembership, authProfile, authIsAdmin]);
+
+  useEffect(() => {
+    if (!isAuthorized) return;
+    fetchAllAccountingData();
+    fetchUserProfile();
+
+    if (isSupabaseConfigured()) {
+      setRealtimeConnected(true);
+      const unsubscribe = phdyFundsService.subscribeToRealtime(() => {
+        fetchAllAccountingData(true);
+      });
+      return () => {
+        setRealtimeConnected(false);
+        unsubscribe();
+      };
+    }
+  }, [isAuthorized, fetchAllAccountingData, fetchUserProfile]);
+
+  // Seed baseline contributions & resolutions into Supabase once tables exist
+  const handleSeedBaselineToSupabase = async () => {
+    if (!canManageFunds) return;
+    setIsSeedingDb(true);
+    try {
+      const status = await phdyFundsService.checkSchemaReady();
+      if (!status.fundsReady || !status.resolutionsReady) {
+        alert(
+          'Please create the Supabase tables first by clicking "Open Database Setup" -> SQL Schema Helper and running the script in Supabase SQL Editor.'
+        );
+        return;
+      }
+
+      for (const res of resolutions) {
+        await phdyFundsService.upsertResolution({
+          id: res.id,
+          title: res.title,
+          resolution_date: res.resolution_date,
+          summary: res.summary,
+          passed_by: res.passed_by,
+          status: res.status,
+          approved_budget: res.approved_budget
+        });
+      }
+
+      const payload = funds.map((f) => ({
+        id: f.id,
+        transaction_date: f.date || new Date().toISOString().split('T')[0],
+        contributor_or_payee: f.name,
+        type: (String(f.type || '').toLowerCase() === 'debit' ? 'Debit' : 'Credit') as 'Credit' | 'Debit',
+        amount: Number(f.amount) || 0,
+        purpose: f.purpose || 'PHDY Contribution',
+        category: f.category || 'General',
+        payment_mode: f.mode || 'UPI',
+        receipt_voucher_url: f.receiptUrl || '',
+        voucher_no: f.voucherNo || f.id,
+        resolution_id: f.resolutionId || '',
+        resolution_title: f.resolutionTitle || '',
+        financial_year: f.financialYear || getCurrentFinancialYear(),
+        notes: f.notes || ''
+      }));
+
+      await phdyFundsService.seedTransactions(payload);
+      await fetchAllAccountingData(true);
+    } catch (err: any) {
+      alert(`Failed to migrate records to Supabase: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setIsSeedingDb(false);
+    }
   };
 
-  // Filter calculations: Extract unique months/periods
+  // Unique months / dates for filtering
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
-    funds.forEach(f => {
+    funds.forEach((f) => {
       if (f.date && f.date.trim()) {
         months.add(f.date.trim());
       }
     });
-    const standardMonthOrder = ['October', 'November', 'December', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September'];
+    const standardMonthOrder = [
+      'October',
+      'November',
+      'December',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September'
+    ];
     return Array.from(months).sort((a, b) => {
       const idxA = standardMonthOrder.indexOf(a);
       const idxB = standardMonthOrder.indexOf(b);
       if (idxA !== -1 && idxB !== -1) return idxA - idxB;
       if (idxA !== -1) return -1;
       if (idxB !== -1) return 1;
-      return a.localeCompare(b);
+      return b.localeCompare(a);
     });
   }, [funds]);
 
-  // Filtered transactions
   const filteredFunds = useMemo(() => {
     const q = String(searchQuery || '').trim().toLowerCase();
     const typeFilter = String(filterType || 'All').toLowerCase();
     const monthFilter = String(filterMonth || 'All').toLowerCase();
 
-    return funds.filter(f => {
+    return funds.filter((f) => {
       if (!f) return false;
       const name = String(f.name || '').toLowerCase();
       const purpose = String(f.purpose || '').toLowerCase();
@@ -306,29 +551,25 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       const mode = String(f.mode || '').toLowerCase();
       const date = String(f.date || '').toLowerCase();
       const id = String(f.id || '').toLowerCase();
+      const voucher = String(f.voucherNo || '').toLowerCase();
+      const resId = String(f.resolutionId || '').toLowerCase();
+      const resTitle = String(f.resolutionTitle || '').toLowerCase();
       const fType = String(f.type || '').toLowerCase();
 
-      // Search across name, purpose, category, mode, id, date
-      const matchesSearch = 
+      const matchesSearch =
         !q ||
         name.includes(q) ||
         purpose.includes(q) ||
         category.includes(q) ||
         mode.includes(q) ||
         date.includes(q) ||
-        id.includes(q);
+        id.includes(q) ||
+        voucher.includes(q) ||
+        resId.includes(q) ||
+        resTitle.includes(q);
 
-      // Type Filter
-      const matchesType = 
-        typeFilter === 'all' || 
-        fType === typeFilter;
-
-      // Month / Period Filter
-      const matchesMonth = 
-        monthFilter === 'all' || 
-        date === monthFilter;
-
-      // Amount Status Filter
+      const matchesType = typeFilter === 'all' || fType === typeFilter;
+      const matchesMonth = monthFilter === 'all' || date === monthFilter;
       const matchesAmountStatus =
         filterAmountStatus === 'all' ||
         (filterAmountStatus === 'paid_only' && f.amount > 0) ||
@@ -338,33 +579,94 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
     });
   }, [funds, searchQuery, filterType, filterMonth, filterAmountStatus]);
 
-  // Member Contribution Ledger calculation
-  const memberLedger = useMemo(() => {
-    const memberMap = new Map<string, {
-      name: string;
-      totalContributed: number;
-      paidRecords: { month: string; amount: number; mode: string }[];
-      zeroMonthsCount: number;
-      totalEntries: number;
-    }>();
+  // Dedicated Withdrawal / Expense Audit List (for "how much withdrawn, for what, bill & resolution")
+  const withdrawalsList = useMemo(() => {
+    const q = String(searchQuery || '').trim().toLowerCase();
+    return funds
+      .filter((f) => String(f?.type || '').toLowerCase() === 'debit')
+      .filter((f) => {
+        if (!q) return true;
+        return (
+          String(f.name || '').toLowerCase().includes(q) ||
+          String(f.purpose || '').toLowerCase().includes(q) ||
+          String(f.category || '').toLowerCase().includes(q) ||
+          String(f.voucherNo || f.id || '').toLowerCase().includes(q) ||
+          String(f.resolutionId || '').toLowerCase().includes(q) ||
+          String(f.resolutionTitle || '').toLowerCase().includes(q)
+        );
+      });
+  }, [funds, searchQuery]);
 
-    funds.forEach(f => {
+  // Group Members Contribution Details: merges Supabase active members + all Credit transactions
+  const memberLedger = useMemo(() => {
+    const memberMap = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        membershipNumber: string;
+        phone: string;
+        role: string;
+        totalContributed: number;
+        paidRecords: { id: string; month: string; amount: number; mode: string; receiptUrl?: string }[];
+        zeroMonthsCount: number;
+        totalEntries: number;
+        lastMode: string;
+      }
+    >();
+
+    // Seed approved Supabase members first so new members appear even before first contribution
+    activeMembers.forEach((m) => {
+      const mName = String(m.name || m.full_name || '').trim();
+      if (!mName) return;
+      const key = mName.toLowerCase();
+      memberMap.set(key, {
+        key,
+        name: mName,
+        membershipNumber: m.membership_number || '',
+        phone: m.mobile || m.phone || '',
+        role: m.role || 'PHDY Member',
+        totalContributed: 0,
+        paidRecords: [],
+        zeroMonthsCount: 0,
+        totalEntries: 0,
+        lastMode: '—'
+      });
+    });
+
+    funds.forEach((f) => {
       if (!f) return;
+      const t = String(f.type || '').toLowerCase();
+      if (t !== 'credit' && t !== 'income') return;
+
       const memberName = String(f.name || 'General Youth Fund').trim();
-      if (!memberMap.has(memberName)) {
-        memberMap.set(memberName, {
+      const key = memberName.toLowerCase();
+      if (!memberMap.has(key)) {
+        memberMap.set(key, {
+          key,
           name: memberName,
+          membershipNumber: '',
+          phone: '',
+          role: 'Contributor',
           totalContributed: 0,
           paidRecords: [],
           zeroMonthsCount: 0,
-          totalEntries: 0
+          totalEntries: 0,
+          lastMode: f.mode || 'UPI'
         });
       }
-      const rec = memberMap.get(memberName)!;
+      const rec = memberMap.get(key)!;
       rec.totalEntries += 1;
       if (f.amount > 0) {
         rec.totalContributed += f.amount;
-        rec.paidRecords.push({ month: String(f.date || ''), amount: f.amount, mode: f.mode || 'UPI' });
+        rec.lastMode = f.mode || rec.lastMode || 'UPI';
+        rec.paidRecords.push({
+          id: f.id,
+          month: String(f.date || ''),
+          amount: f.amount,
+          mode: f.mode || 'UPI',
+          receiptUrl: f.receiptUrl
+        });
       } else {
         rec.zeroMonthsCount += 1;
       }
@@ -372,33 +674,55 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
     const list = Array.from(memberMap.values());
     const q = String(searchQuery || '').trim().toLowerCase();
-    if (!q) {
-      return list.sort((a, b) => b.totalContributed - a.totalContributed);
-    }
-    return list
-      .filter(m => String(m.name || '').toLowerCase().includes(q))
-      .sort((a, b) => b.totalContributed - a.totalContributed);
-  }, [funds, searchQuery]);
+    const filtered = q
+      ? list.filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            m.membershipNumber.toLowerCase().includes(q) ||
+            m.phone.toLowerCase().includes(q)
+        )
+      : list;
+    return filtered.sort((a, b) => b.totalContributed - a.totalContributed);
+  }, [funds, activeMembers, searchQuery]);
 
-  // Totals calculations
-  const { totalInflow, totalOutflow, netBalance, paidRecordsCount, totalRecordsCount, membersCount } = useMemo(() => {
+  // Financial Metrics
+  const {
+    totalInflow,
+    totalOutflow,
+    netBalance,
+    paidRecordsCount,
+    totalRecordsCount,
+    membersCount,
+    withdrawalsCount,
+    withdrawalsWithBillCount,
+    withdrawalsWithResCount
+  } = useMemo(() => {
     let inflow = 0;
     let outflow = 0;
     let paidCount = 0;
-    const uniqueMembers = new Set<string>();
+    let wCount = 0;
+    let wBills = 0;
+    let wRes = 0;
+    const uniqueContributors = new Set<string>();
 
-    funds.forEach(f => {
+    funds.forEach((f) => {
       if (!f) return;
-      if (f.name && String(f.name).trim()) uniqueMembers.add(String(f.name).trim());
-      if (f.amount > 0) {
-        paidCount++;
-      }
       const t = String(f.type || '').toLowerCase();
+      if (f.amount > 0) paidCount++;
+
       if (t === 'credit' || t === 'income') {
+        if (f.name && String(f.name).trim()) uniqueContributors.add(String(f.name).trim().toLowerCase());
         inflow += Number(f.amount) || 0;
       } else {
         outflow += Number(f.amount) || 0;
+        wCount++;
+        if (f.receiptUrl && isSafeHttpUrl(f.receiptUrl)) wBills++;
+        if (f.resolutionId && f.resolutionId.trim()) wRes++;
       }
+    });
+
+    activeMembers.forEach((m) => {
+      if (m.name) uniqueContributors.add(String(m.name).trim().toLowerCase());
     });
 
     return {
@@ -407,49 +731,50 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       netBalance: inflow - outflow,
       paidRecordsCount: paidCount,
       totalRecordsCount: funds.length,
-      membersCount: uniqueMembers.size
+      membersCount: uniqueContributors.size,
+      withdrawalsCount: wCount,
+      withdrawalsWithBillCount: wBills,
+      withdrawalsWithResCount: wRes
     };
-  }, [funds]);
+  }, [funds, activeMembers]);
 
-  // Chart Data Calculation
+  // Chart Data
   const chartData = useMemo(() => {
-    const months = ['October', 'November', 'December', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September'];
-    const dataMap = new Map<string, { month: string, inflow: number, outflow: number, activities: number }>();
-    
-    // Initialize with standard months
-    months.forEach(m => {
-      dataMap.set(m, { month: m, inflow: 0, outflow: 0, activities: 0 });
-    });
+    const months = [
+      'October',
+      'November',
+      'December',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September'
+    ];
+    const dataMap = new Map<string, { month: string; inflow: number; outflow: number; activities: number }>();
+    months.forEach((m) => dataMap.set(m, { month: m, inflow: 0, outflow: 0, activities: 0 }));
 
-    funds.forEach(f => {
+    funds.forEach((f) => {
       if (!f || !f.date) return;
-      const monthKey = f.date.trim();
-      if (!dataMap.has(monthKey)) {
-        // If it's a date string, extract month or just use it
-        if (monthKey.includes('-')) {
-          try {
-            const dateObj = new Date(monthKey);
-            const mName = dateObj.toLocaleString('default', { month: 'long' });
-            if (dataMap.has(mName)) {
-              const d = dataMap.get(mName)!;
-              const type = String(f.type || '').toLowerCase();
-              if (type === 'credit' || type === 'income') d.inflow += f.amount;
-              else {
-                d.outflow += f.amount;
-                d.activities += 1;
-              }
-            }
-            return;
-          } catch {}
-        }
-        return;
+      let monthKey = f.date.trim();
+      if (!dataMap.has(monthKey) && monthKey.includes('-')) {
+        try {
+          const dateObj = new Date(monthKey);
+          if (!isNaN(dateObj.getTime())) {
+            monthKey = dateObj.toLocaleString('en-US', { month: 'long' });
+          }
+        } catch {}
       }
-
-      const d = dataMap.get(monthKey)!;
+      const d = dataMap.get(monthKey);
+      if (!d) return;
       const type = String(f.type || '').toLowerCase();
-      if (type === 'credit' || type === 'income') d.inflow += f.amount;
-      else {
-        d.outflow += f.amount;
+      if (type === 'credit' || type === 'income') {
+        d.inflow += Number(f.amount) || 0;
+      } else {
+        d.outflow += Number(f.amount) || 0;
         d.activities += 1;
       }
     });
@@ -457,8 +782,21 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
     return Array.from(dataMap.values());
   }, [funds]);
 
-  // Upload file to Cloudinary
-  const uploadReceipt = async (file: File): Promise<string> => {
+  const categoryChartData = useMemo(() => {
+    const catMap = new Map<string, { category: string; credit: number; debit: number }>();
+    funds.forEach((f) => {
+      if (!f || !f.amount) return;
+      const cat = (f.category || 'General').trim();
+      if (!catMap.has(cat)) catMap.set(cat, { category: cat, credit: 0, debit: 0 });
+      const entry = catMap.get(cat)!;
+      if (String(f.type).toLowerCase() === 'debit') entry.debit += f.amount;
+      else entry.credit += f.amount;
+    });
+    return Array.from(catMap.values()).slice(0, 8);
+  }, [funds]);
+
+  // Upload file to Cloudinary fallback
+  const uploadReceiptToCloudinary = async (file: File): Promise<string> => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
@@ -466,22 +804,68 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       method: 'POST',
       body: formData
     });
-    if (!res.ok) throw new Error("Receipt upload to Cloudinary failed");
+    if (!res.ok) throw new Error('Receipt upload failed');
     const json = await res.json();
     return json.secure_url;
   };
 
-  // Handle Add Transaction Submit
+  const openAddTransactionModal = (prefill?: Partial<typeof formState>, editTxn?: PHDYFundTransaction) => {
+    setFormError('');
+    setFormSuccess('');
+    setFormFile(null);
+    if (editTxn) {
+      setEditingTxnId(editTxn.id);
+      setFormState({
+        date: editTxn.date || new Date().toISOString().split('T')[0],
+        name: editTxn.name || '',
+        type: editTxn.type === 'Debit' ? 'Debit' : 'Credit',
+        amount: String(editTxn.amount ?? ''),
+        purpose: editTxn.purpose || '',
+        category: editTxn.category || (editTxn.type === 'Debit' ? 'Village Welfare' : 'Monthly Dues'),
+        mode: editTxn.mode || 'UPI',
+        voucherNo: editTxn.voucherNo || editTxn.id,
+        resolutionId: editTxn.resolutionId || '',
+        resolutionTitle: editTxn.resolutionTitle || '',
+        financialYear: editTxn.financialYear || getCurrentFinancialYear(),
+        notes: editTxn.notes || '',
+        billLink: editTxn.receiptUrl || ''
+      });
+    } else {
+      setEditingTxnId(null);
+      setFormState({
+        date: new Date().toISOString().split('T')[0],
+        name: '',
+        type: 'Credit',
+        amount: '',
+        purpose: '',
+        category: prefill?.type === 'Debit' ? 'Village Welfare' : 'Monthly Dues',
+        mode: 'UPI',
+        voucherNo: `VCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+        resolutionId: '',
+        resolutionTitle: '',
+        financialYear: getCurrentFinancialYear(),
+        notes: '',
+        billLink: '',
+        ...prefill
+      });
+    }
+    setIsAddModalOpen(true);
+  };
+
   const handleAddTransactionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageFunds) {
-      return setFormError("Unauthorized: Funds details can be updated by Admin and Treasurer only.");
+      return setFormError('Unauthorized: Only Administrators can manage PHDY Funds.');
     }
-    if (!formState.name.trim()) return setFormError("Contributor / Payee name is required.");
+    if (!formState.name.trim()) return setFormError('Contributor / Payee name is required.');
     if (!formState.amount || isNaN(Number(formState.amount)) || Number(formState.amount) <= 0) {
-      return setFormError("Please enter a valid positive amount.");
+      return setFormError('Please enter a valid positive amount.');
     }
-    if (!formState.purpose.trim()) return setFormError("Purpose or description is required.");
+    if (!formState.purpose.trim()) return setFormError('Purpose or description is required.');
+
+    if (formState.billLink.trim() && !isSafeHttpUrl(formState.billLink)) {
+      return setFormError('Bill / Receipt URL must start with https:// or http://');
+    }
 
     setFormSubmitting(true);
     setFormError('');
@@ -490,36 +874,39 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
     try {
       let receiptUrl = formState.billLink.trim();
 
-      // If Supabase is configured, upload receipt to Supabase Storage
-      if (formFile && isSupabaseConfigured()) {
-        try {
+      if (formFile) {
+        if (isSupabaseConfigured()) {
           const supabaseReceipt = await phdyFundsService.uploadReceipt(formFile);
-          if (supabaseReceipt) {
-            receiptUrl = supabaseReceipt;
-          }
-        } catch (e) {
-          console.warn("Supabase receipt upload failed, attempting fallback:", e);
+          if (supabaseReceipt) receiptUrl = supabaseReceipt;
+        }
+        if (!receiptUrl) {
+          receiptUrl = await uploadReceiptToCloudinary(formFile);
         }
       }
 
-      // Fallback to Cloudinary if Supabase upload didn't run or failed
-      if (formFile && !receiptUrl) {
-        receiptUrl = await uploadReceipt(formFile);
-      }
+      const matchedRes = resolutions.find((r) => r.id === formState.resolutionId);
+      const resolvedTitle = formState.resolutionTitle.trim() || matchedRes?.title || '';
+      const txnId = editingTxnId || `FND-${Date.now().toString().slice(-6)}`;
 
       const newTxn: PHDYFundTransaction = {
-        id: `FND-${Date.now().toString().slice(-4)}`,
+        id: txnId,
         date: formState.date,
         name: formState.name.trim(),
-        type: formState.type,
+        type: formState.type === 'Debit' ? 'Debit' : 'Credit',
         amount: Number(formState.amount),
         purpose: formState.purpose.trim(),
         category: formState.category,
         mode: formState.mode,
-        receiptUrl: receiptUrl
+        receiptUrl,
+        voucherNo: formState.voucherNo.trim() || txnId,
+        resolutionId: formState.resolutionId.trim(),
+        resolutionTitle: resolvedTitle,
+        financialYear: formState.financialYear || getCurrentFinancialYear(),
+        notes: formState.notes.trim(),
+        createdBy: authUser?.email || loggedInUser?.email || 'admin'
       };
 
-      // 1. Save to Supabase if configured
+      let savedToSupabase = false;
       if (isSupabaseConfigured()) {
         try {
           await phdyFundsService.addTransaction({
@@ -529,153 +916,245 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             type: newTxn.type === 'Debit' ? 'Debit' : 'Credit',
             amount: newTxn.amount,
             purpose: newTxn.purpose,
-            category: newTxn.category || 'General Contribution',
+            category: newTxn.category || 'General',
             payment_mode: newTxn.mode || 'UPI',
-            receipt_voucher_url: newTxn.receiptUrl
+            receipt_voucher_url: newTxn.receiptUrl || '',
+            voucher_no: newTxn.voucherNo || newTxn.id,
+            resolution_id: newTxn.resolutionId || '',
+            resolution_title: newTxn.resolutionTitle || '',
+            financial_year: newTxn.financialYear || getCurrentFinancialYear(),
+            notes: newTxn.notes || '',
+            created_by: newTxn.createdBy || 'admin'
           });
+          savedToSupabase = true;
+          setDataSourceLabel('supabase');
         } catch (err: any) {
-          console.warn("[Supabase] Direct transaction insert error:", err.message);
+          console.warn('[Supabase] Transaction save warning:', err?.message);
+          setFormError(`Database warning: ${err?.message || 'Check Supabase schema setup.'}`);
         }
       }
 
-      // 2. Add to local state immediately
-      const updated = [newTxn, ...funds];
+      const updated = editingTxnId
+        ? funds.map((f) => (f.id === editingTxnId ? newTxn : f))
+        : [newTxn, ...funds];
       setFunds(updated);
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
       } catch {}
 
-      setFormSuccess("Fund transaction recorded successfully!");
+      setFormSuccess(
+        savedToSupabase
+          ? editingTxnId
+            ? 'Transaction updated in Supabase!'
+            : 'Transaction recorded in Supabase!'
+          : 'Transaction saved locally (run Supabase SQL setup to persist to DB).'
+      );
+
       setTimeout(() => {
         setIsAddModalOpen(false);
         setFormSuccess('');
-        setFormState({
-          date: new Date().toISOString().split('T')[0],
-          name: '',
-          type: 'Credit',
-          amount: '',
-          purpose: '',
-          category: 'General Contribution',
-          mode: 'UPI',
-          billLink: ''
-        });
-        setFormFile(null);
-      }, 1500);
-
+        setEditingTxnId(null);
+      }, 900);
     } catch (err: any) {
-      setFormError(err.message || "Failed to record transaction.");
+      setFormError(err.message || 'Failed to record transaction.');
     } finally {
       setFormSubmitting(false);
     }
   };
 
-  // Handle Delete Transaction (Admin & Treasurer only)
   const handleDeleteFund = async (txn: PHDYFundTransaction) => {
-    if (!canManageFunds) {
-      alert("Unauthorized: Funds details can be deleted by Admin and Treasurer only.");
-      return;
-    }
-    if (!window.confirm(`Are you sure you want to delete fund entry for "${txn.name}" (₹${txn.amount})?`)) return;
+    if (!canManageFunds) return;
+    if (!window.confirm(`Delete "${txn.name}" (${formatINR(txn.amount)}) from the ledger?`)) return;
 
     if (isSupabaseConfigured() && txn.id) {
       try {
         await phdyFundsService.deleteTransaction(txn.id);
-      } catch (err) {
-        console.warn("[Supabase] Delete transaction notice:", err);
+      } catch (err: any) {
+        console.warn('[Supabase] Delete transaction notice:', err?.message);
       }
     }
 
-    const updated = funds.filter(f => f.id !== txn.id);
+    const updated = funds.filter((f) => f.id !== txn.id);
     setFunds(updated);
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
     } catch {}
-    alert("Fund entry deleted successfully.");
   };
 
-  // Export to CSV
+  const handleAddResolutionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    if (!resolutionForm.title.trim() || !resolutionForm.summary.trim()) {
+      return setResolutionError('Title and resolution summary are required.');
+    }
+    setResolutionSubmitting(true);
+    setResolutionError('');
+
+    const newRes: PHDYResolution = {
+      id:
+        resolutionForm.id.trim() ||
+        `RES-${new Date().getFullYear()}-${String(resolutions.length + 1).padStart(2, '0')}`,
+      title: resolutionForm.title.trim(),
+      resolution_date: resolutionForm.resolution_date,
+      summary: resolutionForm.summary.trim(),
+      passed_by: resolutionForm.passed_by.trim() || 'Executive Committee',
+      status: resolutionForm.status || 'Approved',
+      approved_budget: resolutionForm.approved_budget ? Number(resolutionForm.approved_budget) : undefined
+    };
+
+    try {
+      if (isSupabaseConfigured()) {
+        try {
+          await phdyFundsService.upsertResolution({
+            id: newRes.id,
+            title: newRes.title,
+            resolution_date: newRes.resolution_date,
+            summary: newRes.summary,
+            passed_by: newRes.passed_by,
+            status: newRes.status,
+            approved_budget: newRes.approved_budget
+          });
+        } catch (err: any) {
+          console.warn('[Supabase] Resolution save notice:', err?.message);
+        }
+      }
+
+      const updated = [newRes, ...resolutions.filter((r) => r.id !== newRes.id)];
+      setResolutions(updated);
+      try {
+        localStorage.setItem(RESOLUTIONS_CACHE_KEY, JSON.stringify(updated));
+      } catch {}
+
+      setIsAddResolutionOpen(false);
+      setResolutionForm({
+        id: '',
+        title: '',
+        resolution_date: new Date().toISOString().split('T')[0],
+        summary: '',
+        passed_by: 'General Body & Executive Committee',
+        status: 'Approved',
+        approved_budget: ''
+      });
+    } catch (err: any) {
+      setResolutionError(err?.message || 'Could not save resolution.');
+    } finally {
+      setResolutionSubmitting(false);
+    }
+  };
+
   const handleExportCSV = () => {
-    const headers = ['ID', 'Date', 'Name/Contributor', 'Type', 'Amount (INR)', 'Purpose', 'Category', 'Payment Mode', 'Receipt Link'];
-    const rows = filteredFunds.map(f => [
-      `"${f.id}"`,
-      `"${f.date}"`,
-      `"${f.name.replace(/"/g, '""')}"`,
-      `"${f.type}"`,
+    const targetRows = fundViewTab === 'withdrawals' ? withdrawalsList : filteredFunds;
+    const headers = [
+      'ID',
+      'Voucher No',
+      'Date',
+      'Name / Payee',
+      'Type',
+      'Amount (INR)',
+      'Purpose',
+      'Category',
+      'Payment Mode',
+      'Resolution ID',
+      'Resolution Title',
+      'Bill / Receipt URL'
+    ];
+    const rows = targetRows.map((f) => [
+      csvSafeCell(f.id),
+      csvSafeCell(f.voucherNo || f.id),
+      csvSafeCell(f.date),
+      csvSafeCell(f.name),
+      csvSafeCell(f.type),
       f.amount,
-      `"${f.purpose.replace(/"/g, '""')}"`,
-      `"${(f.category || '').replace(/"/g, '""')}"`,
-      `"${(f.mode || '').replace(/"/g, '""')}"`,
-      `"${f.receiptUrl || ''}"`
+      csvSafeCell(f.purpose),
+      csvSafeCell(f.category || ''),
+      csvSafeCell(f.mode || ''),
+      csvSafeCell(f.resolutionId || ''),
+      csvSafeCell(f.resolutionTitle || ''),
+      csvSafeCell(f.receiptUrl || '')
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `PHDY_Funds_Ledger_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute(
+      'download',
+      `PHDY_${fundViewTab === 'withdrawals' ? 'Withdrawals_Audit' : 'Funds_Ledger'}_${
+        new Date().toISOString().split('T')[0]
+      }.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  // Handle Camera Capture for Profile Update
   const handleCameraCapture = async (blob: Blob) => {
     try {
       setIsUploadingPhoto(true);
       const file = new File([blob], `profile_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      const photoUrl = await uploadReceipt(file);
-      
+      const photoUrl = await uploadReceiptToCloudinary(file);
       setUserProfile((prev: any) => ({ ...prev, ImageURL: photoUrl }));
-      alert("Profile photo updated successfully!");
-    } catch (err) {
-      alert("Failed to update profile photo");
+    } catch {
+      alert('Failed to update profile photo');
     } finally {
       setIsUploadingPhoto(false);
     }
   };
 
-  // If the user is not a verified PHDY Member or Admin, show the access barrier
+  // Resolution statistics for linking
+  const resolutionSpendMap = useMemo(() => {
+    const map = new Map<string, { count: number; totalAmount: number }>();
+    funds.forEach((f) => {
+      if (f.resolutionId && String(f.type).toLowerCase() === 'debit') {
+        const prev = map.get(f.resolutionId) || { count: 0, totalAmount: 0 };
+        prev.count += 1;
+        prev.totalAmount += Number(f.amount) || 0;
+        map.set(f.resolutionId, prev);
+      }
+    });
+    return map;
+  }, [funds]);
+
+  // ACCESS GATE FOR UNAUTHORIZED USERS
   if (!isAuthorized) {
     return (
       <div className="animate-fadeIn min-h-screen bg-slate-50 pb-20">
-        {/* Top Banner Header */}
-        <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-10 pb-24 px-4 shadow-xl border-b border-orange-500/30">
+        <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-10 pb-24 px-4 border-b border-orange-500/30">
           <div className="max-w-7xl mx-auto text-center md:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-white text-xs font-black uppercase tracking-wider mb-3 border border-white/20">
-              <Lock className="w-3.5 h-3.5 text-amber-300" />
-              <span>PHDY Internal Portal &bull; Restricted Section</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 rounded-md text-white text-xs font-bold uppercase tracking-wider mb-3 border border-white/20">
+              <Lock className="w-3.5 h-3.5 text-amber-200" />
+              <span>PHDY Internal Portal · Restricted Section</span>
             </div>
             <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white">
               Pedda Harivanam Youth Internal
             </h1>
             <p className="mt-2 text-orange-100 text-sm md:text-base max-w-2xl leading-relaxed">
-              Confidential treasury balances, Phdy_funds transaction ledger, executive resolutions, and community asset records.
+              Verified member access to executive resolutions, community asset registers, and internal governance guidelines.
             </p>
           </div>
         </div>
 
-        {/* Members Only Barrier Container */}
         <div className="max-w-md mx-auto px-4 -mt-12">
-          <div className="bg-white rounded-[32px] p-8 md:p-10 shadow-2xl border border-orange-100 relative overflow-hidden">
-            <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mb-6 mx-auto shadow-inner">
-              <Lock className="w-8 h-8 stroke-[2.5]" />
+          <div className="bg-white rounded-3xl p-8 md:p-10 shadow-xl border border-slate-200 relative overflow-hidden">
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mb-5 mx-auto">
+              <Lock className="w-7 h-7" />
             </div>
 
-            <div className="text-center mb-8">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-100 px-3 py-1 rounded-full">
+            <div className="text-center mb-7">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-amber-700">
                 Members Only Access
-              </span>
-              <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight mt-3">
+              </p>
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
                 PHDY Member Login
               </h2>
-              <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                This internal portal is reserved exclusively for registered members and administrators of <strong className="text-gray-700">Pedda Harivanam Development Youth</strong>. Please sign in to continue.
+              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                Sign in with your approved <strong className="text-slate-700">PHDY</strong> account to view internal documents and resolutions.
               </p>
             </div>
 
             {loginError && (
-              <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" />
+              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-500" />
                 <div>
                   <p className="font-bold">Authentication Failed</p>
                   <p className="mt-0.5 text-[11px] text-red-600">{loginError}</p>
@@ -685,35 +1164,35 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
             <form onSubmit={handleMemberLogin} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   Member Email Address
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     required
                     type="email"
                     placeholder="member@phdy.org"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-gray-50 border border-gray-200 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     required
                     type="password"
-                    placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                    placeholder="••••••••"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-gray-50 border border-gray-200 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all"
                   />
                 </div>
               </div>
@@ -721,57 +1200,48 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full py-4 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl font-black uppercase tracking-wider text-xs transition-all shadow-lg shadow-orange-500/20 active:scale-95 flex items-center justify-center gap-2 mt-2"
+                className="w-full py-3.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl font-bold uppercase tracking-wider text-xs transition-all flex items-center justify-center gap-2 mt-2"
               >
                 {isLoggingIn ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
                     <span>Verifying Credentials...</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
-                    <span>Sign In as PHDY Member</span>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Sign In to Internal Portal</span>
                   </>
                 )}
               </button>
             </form>
 
-            <div className="mt-8 pt-6 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs">
               <button
                 type="button"
-                onClick={() => onNavigate('admin')}
+                onClick={() => onNavigate('login')}
                 className="text-orange-600 hover:underline font-bold text-[11px]"
               >
-                Forgot Password / Reset OTP &rarr;
+                Account Sign In &rarr;
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('contact')}
-                className="text-gray-500 hover:text-orange-600 font-bold text-[11px]"
+                className="text-slate-500 hover:text-orange-600 font-bold text-[11px]"
               >
                 Apply for Membership &rarr;
               </button>
             </div>
 
-            <div className="mt-8 p-4 bg-amber-50/70 rounded-2xl border border-amber-100">
-              <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-900 mb-2 flex items-center gap-1.5">
+            <div className="mt-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-amber-600" />
-                Protected Content in This Section:
+                Included in Member Portal
               </h4>
-              <ul className="text-[11px] text-amber-800 space-y-1 font-medium">
-                <li className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                  <strong>PHDY Funds:</strong> Inflows, outflows, dues & reserves
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                  <strong>Resolutions:</strong> General body meeting minutes
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                  <strong>Asset Inventory:</strong> Sound systems, lighting & sports kits
-                </li>
+              <ul className="text-[11px] text-slate-600 space-y-1.5 font-medium">
+                <li>· <strong>Resolutions:</strong> General body meeting minutes</li>
+                <li>· <strong>Asset Inventory:</strong> Sound systems, lighting &amp; sports kits</li>
+                <li>· <strong>Rules &amp; Roles:</strong> Operating constitution &amp; governance</li>
               </ul>
             </div>
           </div>
@@ -781,94 +1251,102 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   }
 
   return (
-    <div className="animate-fadeIn min-h-screen bg-slate-50/50 pb-20">
-      <CameraModal 
-        isOpen={isCameraModalOpen} 
-        onClose={() => setIsCameraModalOpen(false)} 
-        onCapture={handleCameraCapture} 
+    <div className="animate-fadeIn min-h-screen bg-slate-50 pb-20">
+      <CameraModal
+        isOpen={isCameraModalOpen}
+        onClose={() => setIsCameraModalOpen(false)}
+        onCapture={handleCameraCapture}
       />
-      {/* Top Banner Header for Authenticated Members */}
-      <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-10 pb-16 px-4 shadow-xl border-b border-orange-500/30">
+
+      {/* Top Banner Header */}
+      <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-10 pb-16 px-4 border-b border-orange-500/30">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-white text-xs font-black uppercase tracking-wider mb-3 border border-white/20">
-                <Building2 className="w-3.5 h-3.5 text-amber-300" />
+              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 rounded-md text-white text-xs font-bold uppercase tracking-wider mb-3 border border-white/20">
+                <Building2 className="w-3.5 h-3.5 text-amber-200" />
                 <span>PHDY Internal Portal</span>
               </div>
-              <h1 className="text-3xl md:text-5xl font-black tracking-tight text-white">
+              <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white">
                 Pedda Harivanam Youth Internal
               </h1>
-              <p className="mt-2 text-orange-100 text-sm md:text-base max-w-2xl leading-relaxed">
-                Centralized internal administrative records, organization treasury funds, youth resolutions, and asset registers.
+              <p className="mt-1.5 text-orange-100 text-sm max-w-2xl leading-relaxed">
+                {canAccessFunds
+                  ? 'Real-time Supabase accounting ledger, member contributions, withdrawal bills, resolutions, and village asset registers.'
+                  : 'Verified member portal for executive resolutions, community assets, and governance rules.'}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Member Profile/Status Badge */}
-              <div className="flex items-center gap-2 bg-white/15 backdrop-blur-md rounded-2xl p-1.5 border border-white/20 shadow-lg">
-                <div 
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Profile Chip */}
+              <div className="flex items-center gap-2.5 bg-white/15 rounded-xl p-1.5 pr-3 border border-white/20">
+                <div
                   onClick={() => setIsCameraModalOpen(true)}
                   className="relative group cursor-pointer"
+                  title="Update photo"
                 >
-                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-800 border-2 border-white/30 flex items-center justify-center">
-                    {userProfile?.ImageURL ? (
-                      <img src={userProfile.ImageURL} className="w-full h-full object-cover" />
+                  <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-800 border border-white/30 flex items-center justify-center">
+                    {userProfile?.ImageURL || userProfile?.photo_url ? (
+                      <img
+                        src={userProfile.ImageURL || userProfile.photo_url}
+                        alt="Profile"
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <User className="w-6 h-6 text-white/50" />
+                      <User className="w-5 h-5 text-white/60" />
                     )}
                   </div>
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-xl">
-                    <Camera className="w-4 h-4 text-white" />
+                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
+                    <Camera className="w-3.5 h-3.5 text-white" />
                   </div>
                   {isUploadingPhoto && (
-                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-xl">
-                      <RefreshCw className="w-4 h-4 text-white animate-spin" />
+                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-lg">
+                      <RefreshCw className="w-3.5 h-3.5 text-white animate-spin" />
                     </div>
                   )}
                 </div>
-                
-                <div className="pr-3">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-                    <span className="text-[10px] font-black text-white/90 uppercase tracking-widest">
-                      {roleLower === 'admin' ? 'Admin' : (roleLower === 'treasurer' || roleLower === 'tressurer') ? 'Treasurer' : 'Verified Member'}
+
+                <div>
+                  <div className="flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
+                    <span className="text-[10px] font-bold text-white/90 uppercase tracking-wider">
+                      {isAdmin ? 'Administrator' : (userProfile?.role || 'Verified Member')}
                     </span>
                   </div>
-                  <span className="text-xs font-bold text-white truncate max-w-[150px] block" title={loggedInUser?.email}>
-                    {loggedInUser?.email}
+                  <span className="text-xs font-semibold text-white truncate max-w-[160px] block" title={loggedInUser?.email || authUser?.email || ''}>
+                    {userProfile?.name || authMembership?.full_name || authProfile?.full_name || loggedInUser?.email || authUser?.email}
                   </span>
                 </div>
               </div>
 
-              {onLogout && (
+              {canAccessFunds && (
                 <button
-                  onClick={onLogout}
-                  className="px-3 py-2 bg-white/10 hover:bg-red-500/80 active:scale-95 text-white text-xs font-bold rounded-xl backdrop-blur-md border border-white/20 transition-all flex items-center gap-1.5"
-                  title="Sign Out of PHDY Internal"
+                  onClick={() => fetchAllAccountingData(true)}
+                  disabled={isSyncing}
+                  className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <span>{isSyncing ? 'Syncing...' : 'Sync DB'}</span>
                 </button>
               )}
 
-              <button
-                onClick={() => fetchFundsFromDatabase(true)}
-                disabled={isSyncing}
-                className="px-3.5 py-2 bg-white/10 hover:bg-white/20 active:scale-95 text-white text-xs font-bold rounded-xl backdrop-blur-md border border-white/20 transition-all flex items-center gap-2 shadow-sm"
-                title="Sync directly with database"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-amber-300' : ''}`} />
-                <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Data'}</span>
-              </button>
-
               {canManageFunds && (
                 <button
-                  onClick={() => setIsAddModalOpen(true)}
-                  className="px-4 py-2 bg-white text-orange-700 hover:bg-orange-50 active:scale-95 text-xs font-black rounded-xl transition-all shadow-lg flex items-center gap-1.5"
+                  onClick={() => openAddTransactionModal()}
+                  className="px-4 py-2 bg-white text-orange-700 hover:bg-orange-50 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
                 >
-                  <Plus className="w-4 h-4 text-orange-600 stroke-[3]" />
+                  <Plus className="w-4 h-4" />
                   <span>Record Entry</span>
+                </button>
+              )}
+
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="px-3 py-2 bg-white/10 hover:bg-red-600/80 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
                 </button>
               )}
             </div>
@@ -876,679 +1354,692 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         </div>
       </div>
 
-      {/* Main Container with Sidebar Subsection Layout */}
+      {/* Main Container */}
       <div className="max-w-7xl mx-auto px-4 -mt-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* Subsection Sidebar */}
-          <aside className="lg:col-span-3 bg-white rounded-3xl p-5 shadow-xl border border-gray-100 sticky top-24 z-10">
-            <div className="pb-4 mb-4 border-b border-gray-100">
-              <h2 className="text-xs font-black uppercase tracking-widest text-gray-400">
-                Internal Subsections
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Sidebar */}
+          <aside className="lg:col-span-3 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm sticky top-24 z-10">
+            <div className="pb-3 mb-3 border-b border-slate-100">
+              <h2 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                Internal Sections
               </h2>
-              <p className="text-[11px] text-gray-500 mt-0.5">Select an operational module</p>
             </div>
 
-            <nav className="space-y-2">
-              {/* Subsection 1: PHDY Funds */}
-              <button
-                onClick={() => setActiveSubsection('funds')}
-                className={`w-full flex items-center justify-between p-3.5 rounded-2xl font-bold text-sm transition-all ${
-                  activeSubsection === 'funds'
-                    ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-lg shadow-orange-500/20'
-                    : 'text-gray-700 hover:bg-orange-50 hover:text-orange-600'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                    activeSubsection === 'funds' ? 'bg-white/20 text-white' : 'bg-orange-100 text-orange-600'
-                  }`}>
+            <nav className="space-y-1.5">
+              {/* PHDY Funds — Strictly visible to Admin ONLY */}
+              {canAccessFunds && (
+                <button
+                  onClick={() => setActiveSubsection('funds')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
+                    activeSubsection === 'funds'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
                     <Wallet className="w-4 h-4" />
+                    <span>PHDY Funds</span>
                   </div>
-                  <span>PHDY Funds</span>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider ${
+                      activeSubsection === 'funds' ? 'text-orange-100' : 'text-emerald-700'
+                    }`}
+                  >
+                    Admin
+                  </span>
+                </button>
+              )}
+
+              <button
+                onClick={() => onNavigate('finance')}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm text-orange-700 bg-orange-50 hover:bg-orange-100 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>PHDY Finance Module</span>
                 </div>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  activeSubsection === 'funds' ? 'bg-white/20 text-white' : 'bg-orange-100 text-orange-700'
-                }`}>
-                  Live
-                </span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </button>
 
-              {/* Subsection 2: Resolutions */}
               <button
                 onClick={() => setActiveSubsection('resolutions')}
-                className={`w-full flex items-center justify-between p-3.5 rounded-2xl font-bold text-sm transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
                   activeSubsection === 'resolutions'
-                    ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-lg shadow-orange-500/20'
-                    : 'text-gray-700 hover:bg-orange-50 hover:text-orange-600'
+                    ? 'bg-orange-600 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                    activeSubsection === 'resolutions' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    <FileText className="w-4 h-4" />
-                  </div>
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-4 h-4" />
                   <span>Resolutions</span>
                 </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  activeSubsection === 'resolutions' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                }`}>
-                  3
+                <span
+                  className={`text-xs font-mono ${
+                    activeSubsection === 'resolutions' ? 'text-orange-100' : 'text-slate-400'
+                  }`}
+                >
+                  {resolutions.length}
                 </span>
               </button>
 
-              {/* Subsection 3: Asset Inventory */}
               <button
                 onClick={() => setActiveSubsection('assets')}
-                className={`w-full flex items-center justify-between p-3.5 rounded-2xl font-bold text-sm transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
                   activeSubsection === 'assets'
-                    ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-lg shadow-orange-500/20'
-                    : 'text-gray-700 hover:bg-orange-50 hover:text-orange-600'
+                    ? 'bg-orange-600 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                    activeSubsection === 'assets' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    <Layers className="w-4 h-4" />
-                  </div>
-                  <span>Assets & Kits</span>
+                <div className="flex items-center gap-2.5">
+                  <Layers className="w-4 h-4" />
+                  <span>Assets &amp; Kits</span>
                 </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  activeSubsection === 'assets' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                }`}>
-                  3
+                <span
+                  className={`text-xs font-mono ${
+                    activeSubsection === 'assets' ? 'text-orange-100' : 'text-slate-400'
+                  }`}
+                >
+                  {PHDY_INTERNAL_ASSETS.length}
                 </span>
               </button>
 
-              {/* Subsection 4: Guidelines */}
               <button
                 onClick={() => setActiveSubsection('guidelines')}
-                className={`w-full flex items-center justify-between p-3.5 rounded-2xl font-bold text-sm transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
                   activeSubsection === 'guidelines'
-                    ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-lg shadow-orange-500/20'
-                    : 'text-gray-700 hover:bg-orange-50 hover:text-orange-600'
+                    ? 'bg-orange-600 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                    activeSubsection === 'guidelines' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    <BookOpen className="w-4 h-4" />
-                  </div>
-                  <span>Rules & Roles</span>
+                <div className="flex items-center gap-2.5">
+                  <BookOpen className="w-4 h-4" />
+                  <span>Rules &amp; Roles</span>
                 </div>
               </button>
             </nav>
 
-            {/* Quick Treasury Summary Widget in Sidebar */}
-            <div className="mt-8 pt-5 border-t border-gray-100 bg-orange-50/50 rounded-2xl p-4 border border-orange-100/50">
-              <div className="flex items-center justify-between text-xs font-bold text-orange-950 mb-1">
-                <span>Net Treasury Balance</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            {/* Quick Treasury Summary — Admin ONLY */}
+            {canAccessFunds && (
+              <div className="mt-5 pt-4 border-t border-slate-100">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  <span>Net Cash Balance</span>
+                  <span className="text-emerald-700 font-semibold">
+                    {dataSourceLabel === 'supabase' ? 'Supabase' : 'Baseline'}
+                  </span>
+                </div>
+                <div className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
+                  {formatINR(netBalance)}
+                </div>
+                <div className="mt-2.5 space-y-1 text-xs text-slate-600">
+                  <div className="flex justify-between">
+                    <span>Contributions</span>
+                    <span className="font-mono tabular-nums font-bold text-emerald-700">
+                      {formatINR(totalInflow)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Withdrawn</span>
+                    <span className="font-mono tabular-nums font-bold text-rose-700">
+                      {formatINR(totalOutflow)}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="text-xl font-black text-emerald-600 tracking-tight">
-                ₹{netBalance.toLocaleString('en-IN')}
-              </div>
-              <div className="mt-2 text-[11px] text-gray-500 flex justify-between">
-                <span>Total Inflow:</span>
-                <span className="font-bold text-gray-700">₹{totalInflow.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="text-[11px] text-gray-500 flex justify-between">
-                <span>Total Outflow:</span>
-                <span className="font-bold text-gray-700">₹{totalOutflow.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
+            )}
 
-            {/* Admin Portal Shortcut */}
-            <div className="mt-4 text-center">
-              <button
-                onClick={() => onNavigate('admin')}
-                className="text-xs text-orange-600 font-bold hover:underline"
-              >
-                Manage in Admin Panel &rarr;
-              </button>
-            </div>
+            {isAdmin && (
+              <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+                <button
+                  onClick={() => onNavigate('admin')}
+                  className="text-xs text-orange-600 font-bold hover:underline"
+                >
+                  Open Admin Panel &rarr;
+                </button>
+              </div>
+            )}
           </aside>
 
           {/* Main Content Area */}
-          <main className="lg:col-span-9 space-y-8">
-            
-            {/* SUBSECTION: PHDY FUNDS */}
-            {activeSubsection === 'funds' && (
-              <div className="space-y-8">
-                
-                {/* 3 Metric Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  {/* Total Inflow */}
-                  <div className="bg-white rounded-3xl p-6 shadow-xl border border-gray-100 flex flex-col justify-between relative overflow-hidden group hover:shadow-2xl transition-all">
-                    <div className="absolute -top-6 -right-6 w-24 h-24 bg-emerald-50 rounded-full group-hover:scale-110 transition-transform"></div>
-                    <div className="flex items-center justify-between mb-4 relative">
-                      <span className="text-xs font-black uppercase tracking-wider text-gray-400">Total Funds Inflow</span>
-                      <div className="w-10 h-10 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
-                        <ArrowDownRight className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <div className="text-3xl font-black text-emerald-600 tracking-tight">
-                        ₹{totalInflow.toLocaleString('en-IN')}
-                      </div>
-                      <p className="text-xs text-gray-500 mt-1 font-medium">
-                        Member dues, gifts, & donations
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Total Outflow */}
-                  <div className="bg-white rounded-3xl p-6 shadow-xl border border-gray-100 flex flex-col justify-between relative overflow-hidden group hover:shadow-2xl transition-all">
-                    <div className="absolute -top-6 -right-6 w-24 h-24 bg-red-50 rounded-full group-hover:scale-110 transition-transform"></div>
-                    <div className="flex items-center justify-between mb-4 relative">
-                      <span className="text-xs font-black uppercase tracking-wider text-gray-400">Total Funds Outflow</span>
-                      <div className="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center text-rose-600 shadow-sm">
-                        <ArrowUpRight className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <div className="text-3xl font-black text-rose-600 tracking-tight">
-                        ₹{totalOutflow.toLocaleString('en-IN')}
-                      </div>
-                      <p className="text-xs text-gray-500 mt-1 font-medium">
-                        Welfare works, kits, & village repairs
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Net Available Balance */}
-                  <div className="bg-gradient-to-br from-orange-600 via-orange-600 to-amber-600 text-white rounded-3xl p-6 shadow-xl flex flex-col justify-between relative overflow-hidden group hover:shadow-2xl transition-all">
-                    <div className="flex items-center justify-between mb-4 relative">
-                      <span className="text-xs font-black uppercase tracking-wider text-orange-100">Net Reserve Balance</span>
-                      <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-sm">
-                        <Wallet className="w-5 h-5" />
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <div className="text-3xl font-black text-white tracking-tight">
-                        ₹{netBalance.toLocaleString('en-IN')}
-                      </div>
-                      <p className="text-xs text-orange-100 mt-1 font-semibold flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Active Group Solvency</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Visual Summary Charts Section */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Group Contributions & Expenditure Over Time */}
-                  <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100">
-                    <div className="flex items-center justify-between mb-6">
+          <main className="lg:col-span-9 space-y-6">
+            {/* SUBSECTION 1: PHDY FUNDS (STRICTLY ADMIN ONLY) */}
+            {activeSubsection === 'funds' && canAccessFunds && (
+              <div className="space-y-6">
+                {/* Schema Setup / Seed Notice if Supabase accounting tables do not exist yet */}
+                {(!schemaReady.fundsReady || dataSourceLabel !== 'supabase') && (
+                  <div className="bg-white rounded-2xl p-4 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <Database className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
                       <div>
-                        <h3 className="text-xl font-black text-gray-900 tracking-tight">Growth & Expenditure</h3>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Monthly Financial Trends</p>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                          <span className="text-[10px] font-bold text-gray-600">Inflow</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
-                          <span className="text-[10px] font-bold text-gray-600">Outflow</span>
-                        </div>
+                        <p className="text-xs font-bold text-slate-900">
+                          {!schemaReady.fundsReady
+                            ? 'Supabase Accounting Tables Not Initialized Yet'
+                            : 'Supabase Tables Ready — Migrate Initial Records'}
+                        </p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          {!schemaReady.fundsReady
+                            ? 'Showing local baseline records. Open Supabase Diagnostics -> SQL Schema Helper and run the script once in Supabase SQL Editor to enable real-time database storage.'
+                            : 'Tables exist in Supabase with 0 rows. Sync the baseline member contributions & resolutions into Supabase now.'}
+                        </p>
                       </div>
                     </div>
-                    <div className="h-[250px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="colorInflow" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#10b981" stopOpacity={0.1}/>
-                              <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                            </linearGradient>
-                            <linearGradient id="colorOutflow" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.1}/>
-                              <stop offset="95%" stopColor="#f43f5e" stopOpacity={0}/>
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis 
-                            dataKey="month" 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
-                            dy={10}
-                            tickFormatter={(val) => val.substring(0, 3)}
-                          />
-                          <YAxis 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
-                            tickFormatter={(val) => `₹${val}`}
-                          />
-                          <Tooltip 
-                            contentStyle={{ 
-                              borderRadius: '16px', 
-                              border: 'none', 
-                              boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                              fontSize: '12px',
-                              fontWeight: 'bold'
-                            }}
-                          />
-                          <Area 
-                            type="monotone" 
-                            dataKey="inflow" 
-                            stroke="#10b981" 
-                            strokeWidth={3}
-                            fillOpacity={1} 
-                            fill="url(#colorInflow)" 
-                            name="Monthly Inflow"
-                          />
-                          <Area 
-                            type="monotone" 
-                            dataKey="outflow" 
-                            stroke="#f43f5e" 
-                            strokeWidth={3}
-                            fillOpacity={1} 
-                            fill="url(#colorOutflow)" 
-                            name="Monthly Outflow"
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!schemaReady.fundsReady ? (
+                        <button
+                          onClick={() => window.dispatchEvent(new CustomEvent('open-supabase-tester'))}
+                          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg whitespace-nowrap"
+                        >
+                          Open SQL Setup
+                        </button>
+                      ) : (
+                        <button
+                          onClick={handleSeedBaselineToSupabase}
+                          disabled={isSeedingDb}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg whitespace-nowrap"
+                        >
+                          {isSeedingDb ? 'Migrating...' : 'Sync Baseline to Supabase'}
+                        </button>
+                      )}
                     </div>
                   </div>
+                )}
 
-                  {/* Development Activity Volume */}
-                  <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100">
-                    <div className="flex items-center justify-between mb-6">
-                      <div>
-                        <h3 className="text-xl font-black text-gray-900 tracking-tight">Development Velocity</h3>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Work Activities Volume</p>
-                      </div>
-                      <div className="w-10 h-10 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 shadow-sm">
-                        <Layers className="w-5 h-5" />
-                      </div>
+                {/* 4 KPI Summary Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Total Contributed
+                      </span>
+                      <ArrowDownRight className="w-4 h-4 text-emerald-600" />
                     </div>
-                    <div className="h-[250px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis 
-                            dataKey="month" 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
-                            dy={10}
-                            tickFormatter={(val) => val.substring(0, 3)}
-                          />
-                          <YAxis 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
-                          />
-                          <Tooltip 
-                            cursor={{ fill: '#f8fafc' }}
-                            contentStyle={{ 
-                              borderRadius: '16px', 
-                              border: 'none', 
-                              boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                              fontSize: '12px',
-                              fontWeight: 'bold'
-                            }}
-                          />
-                          <Bar 
-                            dataKey="activities" 
-                            fill="#f97316" 
-                            radius={[6, 6, 0, 0]} 
-                            name="Work Entries"
-                            barSize={30}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
+                    <div className="text-2xl font-black text-emerald-700 font-mono tabular-nums tracking-tight">
+                      {formatINR(totalInflow)}
                     </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {paidRecordsCount} paid entries · {membersCount} members
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Total Withdrawn
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-rose-600" />
+                    </div>
+                    <div className="text-2xl font-black text-rose-700 font-mono tabular-nums tracking-tight">
+                      {formatINR(totalOutflow)}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {withdrawalsCount} withdrawal voucher{withdrawalsCount === 1 ? '' : 's'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Net Cash Reserve
+                      </span>
+                      <Wallet className="w-4 h-4 text-orange-600" />
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
+                      {formatINR(netBalance)}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {realtimeConnected ? 'Supabase Realtime active' : 'Local sync'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Audit Coverage
+                      </span>
+                      <FileCheck2 className="w-4 h-4 text-slate-600" />
+                    </div>
+                    <div className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
+                      {withdrawalsWithBillCount}/{withdrawalsCount}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Bills attached · {withdrawalsWithResCount} with resolution
+                    </p>
                   </div>
                 </div>
 
-                {/* Live Google Sheet Status & Transparency Banner */}
-                <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <span className="relative flex h-3 w-3">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-                    </span>
+                {/* Accounting Ledger Container */}
+                <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-black text-emerald-950 uppercase tracking-wider">
-                          Original Google Sheet Connected
-                        </span>
-                        <span className="px-2 py-0.5 bg-emerald-200/70 text-emerald-800 text-[10px] font-bold rounded-full">
-                          Tab: Phdy_funds
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-emerald-800 mt-0.5 font-medium">
-                        Live synced: <strong>{totalRecordsCount} records</strong> across <strong>{membersCount} registered youth members</strong> • <strong>₹{totalInflow.toLocaleString('en-IN')}</strong> total collected.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto text-xs">
-                    <span className="text-emerald-700 text-[11px] font-medium hidden md:inline">
-                      Synced: {lastSyncTime}
-                    </span>
-                    <button
-                      onClick={() => fetchFundsFromDatabase(true)}
-                      disabled={isSyncing}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold rounded-xl transition-all shadow-sm flex items-center gap-1.5"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                      <span>{isSyncing ? 'Refreshing...' : 'Sync Database'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Ledger Container */}
-                <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100">
-                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-gray-100">
-                    <div>
-                      <div className="flex items-center gap-3">
-                        <h2 className="text-2xl font-black text-gray-900 tracking-tight">
-                          PHDY Funds Ledger
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                          PHDY Accounting &amp; Contributions
                         </h2>
-                        {/* View Switcher Tabs */}
-                        <div className="inline-flex p-1 bg-gray-100 rounded-xl">
-                          <button
-                            onClick={() => setFundViewTab('transactions')}
-                            className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                              fundViewTab === 'transactions'
-                                ? 'bg-white text-gray-900 shadow-sm'
-                                : 'text-gray-500 hover:text-gray-900'
-                            }`}
-                          >
-                            Transactions ({filteredFunds.length})
-                          </button>
-                          <button
-                            onClick={() => setFundViewTab('member_summary')}
-                            className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
-                              fundViewTab === 'member_summary'
-                                ? 'bg-white text-gray-900 shadow-sm'
-                                : 'text-gray-500 hover:text-gray-900'
-                            }`}
-                          >
-                            Member Summary ({membersCount})
-                          </button>
-                        </div>
+                        <span className="text-xs text-slate-500 font-medium">
+                          · {dataSourceLabel === 'supabase' ? 'Supabase Live' : 'Baseline'} · Synced {lastSyncTime}
+                        </span>
                       </div>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {fundViewTab === 'transactions' 
-                          ? 'Detailed transaction ledger synced directly from Google Sheet "Phdy_funds".'
-                          : 'Aggregated contribution summary for each youth member across all 12 monthly cycles.'}
+                      <p className="text-xs text-slate-500 mt-1">
+                        Track real-time cashbook inflows, withdrawals with purpose/bills/resolutions, and member contributions.
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={handleExportCSV}
-                        className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm"
+                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export CSV</span>
                       </button>
 
-                      {canManageFunds ? (
-                        <button
-                          onClick={() => setIsAddModalOpen(true)}
-                          className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shadow-md active:scale-95"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Add Entry</span>
-                        </button>
-                      ) : (
-                        <div className="px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-sm">
-                          <Lock className="w-3 h-3 text-amber-700" />
-                          <span>Funds Updates: Admin &amp; Treasurer Only</span>
-                        </div>
-                      )}
+                      <button
+                        onClick={() => openAddTransactionModal({ type: 'Debit' })}
+                        className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>Record Withdrawal</span>
+                      </button>
+
+                      <button
+                        onClick={() => openAddTransactionModal({ type: 'Credit' })}
+                        className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Entry</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* TRANSACTIONS VIEW */}
+                  {/* Sub-Navigation Tabs */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-4 pb-5 border-b border-slate-100">
+                    {[
+                      { id: 'transactions', label: `Account Cashbook (${filteredFunds.length})` },
+                      { id: 'withdrawals', label: `Withdrawals, Bills & Resolutions (${withdrawalsList.length})` },
+                      { id: 'member_summary', label: `Group Members Contributions (${memberLedger.length})` },
+                      { id: 'analytics', label: 'Charts & Analytics' }
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        onClick={() => setFundViewTab(tab.id as FundsTab)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                          fundViewTab === tab.id
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* TAB 1: ACCOUNT CASHBOOK */}
                   {fundViewTab === 'transactions' && (
-                    <div className="space-y-6 pt-6">
-                      {/* Amount Status Filter Pills */}
+                    <div className="space-y-4 pt-5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-gray-400 mr-1">
-                          Records Filter:
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                          Status:
                         </span>
                         <button
                           onClick={() => setFilterAmountStatus('paid_only')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                             filterAmountStatus === 'paid_only'
-                              ? 'bg-emerald-600 text-white shadow-md'
-                              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                           }`}
                         >
-                          <span>Paid Contributions Only</span>
-                          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                            filterAmountStatus === 'paid_only' ? 'bg-white/25 text-white' : 'bg-emerald-200 text-emerald-900'
-                          }`}>
-                            {paidRecordsCount} records • ₹{totalInflow.toLocaleString('en-IN')}
-                          </span>
+                          Active Amounts ({paidRecordsCount})
                         </button>
-
                         <button
                           onClick={() => setFilterAmountStatus('all')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                             filterAmountStatus === 'all'
-                              ? 'bg-orange-600 text-white shadow-md'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                              ? 'bg-orange-600 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                           }`}
                         >
-                          <span>All Tracking Records</span>
-                          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                            filterAmountStatus === 'all' ? 'bg-white/25 text-white' : 'bg-gray-200 text-gray-800'
-                          }`}>
-                            {totalRecordsCount} records
-                          </span>
+                          All Entries ({totalRecordsCount})
                         </button>
-
                         <button
                           onClick={() => setFilterAmountStatus('zero_only')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                             filterAmountStatus === 'zero_only'
-                              ? 'bg-gray-800 text-white shadow-md'
-                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                              ? 'bg-slate-800 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                           }`}
                         >
-                          <span>Pending / ₹0 Dues</span>
-                          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                            filterAmountStatus === 'zero_only' ? 'bg-white/25 text-white' : 'bg-gray-200 text-gray-800'
-                          }`}>
-                            {totalRecordsCount - paidRecordsCount}
-                          </span>
+                          Pending ₹0 ({totalRecordsCount - paidRecordsCount})
                         </button>
                       </div>
 
-                      {/* Search & Month Filter Bar */}
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        {/* Search Bar */}
                         <div className="sm:col-span-6 relative">
-                          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                           <input
                             type="text"
-                            placeholder="Search by member name, purpose, or payment mode..."
+                            placeholder="Search member, payee, voucher, resolution, or purpose..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all"
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white"
                           />
                         </div>
-
-                        {/* Month / Period Filter */}
                         <div className="sm:col-span-3">
                           <select
                             value={filterMonth}
                             onChange={(e) => setFilterMonth(e.target.value)}
-                            className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none focus:ring-2 focus:ring-orange-500"
+                            className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-orange-500"
                           >
-                            <option value="All">All Months / Periods</option>
-                            {availableMonths.map(m => (
-                              <option key={m} value={m}>{m}</option>
+                            <option value="All">All Months / Dates</option>
+                            {availableMonths.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
                             ))}
                           </select>
                         </div>
-
-                        {/* Type Filter */}
                         <div className="sm:col-span-3">
                           <select
                             value={filterType}
                             onChange={(e) => setFilterType(e.target.value as any)}
-                            className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 outline-none focus:ring-2 focus:ring-orange-500"
+                            className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-orange-500"
                           >
-                            <option value="All">All Types (Credit & Debit)</option>
-                            <option value="Credit">Credits Only (Inflow)</option>
-                            <option value="Debit">Debits Only (Outflow)</option>
+                            <option value="All">All Types (Credit &amp; Debit)</option>
+                            <option value="Credit">Credits / Contributions</option>
+                            <option value="Debit">Debits / Withdrawals</option>
                           </select>
                         </div>
                       </div>
 
-                      {/* Transactions Table */}
+                      {isLoading ? (
+                        <div className="py-12 text-center text-xs text-slate-500">
+                          Loading live accounting records...
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                <th className="py-3 px-2">Date / Voucher</th>
+                                <th className="py-3 px-2">Member / Payee</th>
+                                <th className="py-3 px-2">Purpose &amp; Category</th>
+                                <th className="py-3 px-2">Resolution</th>
+                                <th className="py-3 px-2">Mode</th>
+                                <th className="py-3 px-2 text-right">Amount</th>
+                                <th className="py-3 px-2 text-center">Bill</th>
+                                <th className="py-3 px-2 text-right">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {filteredFunds.map((txn, idx) => {
+                                const t = String(txn?.type || '').toLowerCase();
+                                const isCredit = t === 'credit' || t === 'income';
+                                const isZero = txn.amount === 0;
+                                const linkedRes = resolutions.find((r) => r.id === txn.resolutionId);
+
+                                return (
+                                  <tr
+                                    key={txn.id || idx}
+                                    className={`hover:bg-slate-50 transition-colors ${isZero ? 'opacity-65' : ''}`}
+                                  >
+                                    <td className="py-3 px-2 whitespace-nowrap">
+                                      <div className="font-mono font-bold text-slate-800">{txn.date}</div>
+                                      <div className="font-mono text-[10px] text-slate-400">
+                                        {txn.voucherNo || txn.id}
+                                      </div>
+                                    </td>
+                                    <td className="py-3 px-2 font-bold text-slate-900">
+                                      <div className="truncate max-w-[180px]">{txn.name}</div>
+                                    </td>
+                                    <td className="py-3 px-2">
+                                      <div className="font-semibold text-slate-800 line-clamp-2 max-w-xs">
+                                        {txn.purpose}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 mt-0.5">
+                                        {txn.category || 'General'}
+                                      </div>
+                                    </td>
+                                    <td className="py-3 px-2 whitespace-nowrap">
+                                      {txn.resolutionId ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPreviewResolution(
+                                              linkedRes || {
+                                                id: txn.resolutionId!,
+                                                title: txn.resolutionTitle || txn.resolutionId!,
+                                                resolution_date: txn.date,
+                                                summary: txn.purpose,
+                                                passed_by: 'PHDY Executive Committee',
+                                                status: 'Approved'
+                                              }
+                                            )
+                                          }
+                                          className="text-left text-orange-700 hover:underline font-mono font-bold text-[11px]"
+                                        >
+                                          {txn.resolutionId}
+                                        </button>
+                                      ) : (
+                                        <span className="text-slate-300 font-mono">—</span>
+                                      )}
+                                    </td>
+                                    <td className="py-3 px-2 whitespace-nowrap text-slate-600 font-medium">
+                                      {txn.mode || 'UPI'}
+                                    </td>
+                                    <td className="py-3 px-2 text-right whitespace-nowrap font-mono tabular-nums font-bold text-sm">
+                                      {isZero ? (
+                                        <span className="text-slate-400 text-xs">₹0</span>
+                                      ) : (
+                                        <span className={isCredit ? 'text-emerald-700' : 'text-rose-700'}>
+                                          {isCredit ? '+' : '-'}
+                                          {formatINR(txn.amount)}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-3 px-2 text-center whitespace-nowrap">
+                                      {txn.receiptUrl && isSafeHttpUrl(txn.receiptUrl) ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewBillTxn(txn)}
+                                          className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-md text-[11px]"
+                                        >
+                                          <Eye className="w-3 h-3" />
+                                          <span>Bill</span>
+                                        </button>
+                                      ) : (
+                                        <span className="text-slate-300 font-mono">—</span>
+                                      )}
+                                    </td>
+                                    <td className="py-3 px-2 text-right whitespace-nowrap">
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => openAddTransactionModal(undefined, txn)}
+                                          className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg"
+                                          title="Edit transaction"
+                                        >
+                                          <Edit3 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteFund(txn)}
+                                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                                          title="Delete transaction"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+
+                              {filteredFunds.length === 0 && (
+                                <tr>
+                                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                                    No transactions match your current filter.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 2: WITHDRAWALS, BILLS & RESOLUTIONS REGISTER */}
+                  {fundViewTab === 'withdrawals' && (
+                    <div className="space-y-5 pt-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="relative flex-1 max-w-md">
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            placeholder="Search withdrawals by payee, purpose, bill, or resolution..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-3 text-xs text-slate-600">
+                          <span>
+                            Total Withdrawn:{' '}
+                            <strong className="font-mono tabular-nums text-rose-700">
+                              {formatINR(totalOutflow)}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            Bills Attached:{' '}
+                            <strong className="font-mono tabular-nums text-slate-900">
+                              {withdrawalsWithBillCount}/{withdrawalsCount}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
                           <thead>
-                            <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-widest text-gray-400">
-                              <th className="pb-3 px-2">Date / Month</th>
-                              <th className="pb-3 px-2">Member / Contributor</th>
-                              <th className="pb-3 px-2">Purpose / Category</th>
-                              <th className="pb-3 px-2">Type</th>
-                              <th className="pb-3 px-2">Mode</th>
-                              <th className="pb-3 px-2 text-right">Amount</th>
-                              <th className="pb-3 px-2 text-center">Receipt</th>
-                              {canManageFunds && (
-                                <th className="pb-3 px-2 text-right">Action</th>
-                              )}
+                            <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              <th className="py-3 px-2">Date &amp; Voucher</th>
+                              <th className="py-3 px-2">Withdrawn Amount</th>
+                              <th className="py-3 px-2">Withdrawn For (Purpose &amp; Payee)</th>
+                              <th className="py-3 px-2">Linked Resolution</th>
+                              <th className="py-3 px-2">Bill / Voucher</th>
+                              <th className="py-3 px-2 text-right">Action</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-gray-50">
-                            {filteredFunds.map((txn, idx) => {
-                              const t = String(txn?.type || '').toLowerCase();
-                              const isCredit = t === 'credit' || t === 'income';
-                              const isZero = txn.amount === 0;
-
+                          <tbody className="divide-y divide-slate-100">
+                            {withdrawalsList.map((w) => {
+                              const linkedRes = resolutions.find((r) => r.id === w.resolutionId);
                               return (
-                                <tr key={txn.id || idx} className={`hover:bg-orange-50/30 transition-colors ${isZero ? 'opacity-60 bg-gray-50/40' : ''}`}>
-                                  {/* Date / Month */}
-                                  <td className="py-3 px-2 font-mono font-bold text-gray-700 whitespace-nowrap">
-                                    <span className="px-2 py-0.5 bg-gray-100 rounded-md text-[11px] font-semibold text-gray-700">
-                                      {txn.date}
-                                    </span>
-                                  </td>
-
-                                  {/* Contributor / Payee */}
-                                  <td className="py-3 px-2 font-bold text-gray-900 whitespace-nowrap">
-                                    <div className="flex items-center gap-2">
-                                      <div className={`w-6 h-6 rounded-full text-[10px] font-black flex items-center justify-center flex-shrink-0 ${
-                                        isZero ? 'bg-gray-200 text-gray-600' : 'bg-orange-100 text-orange-700'
-                                      }`}>
-                                        {txn.name.charAt(0).toUpperCase()}
-                                      </div>
-                                      <span className="truncate max-w-[170px] sm:max-w-xs">{txn.name}</span>
+                                <tr key={w.id} className="hover:bg-slate-50 transition-colors">
+                                  <td className="py-3.5 px-2 whitespace-nowrap">
+                                    <div className="font-mono font-bold text-slate-800">{w.date}</div>
+                                    <div className="font-mono text-[10px] text-slate-400">
+                                      {w.voucherNo || w.id}
                                     </div>
                                   </td>
-
-                                  {/* Purpose & Category */}
-                                  <td className="py-3 px-2">
-                                    <div className="font-semibold text-gray-800 line-clamp-2 max-w-sm">
-                                      {txn.purpose}
+                                  <td className="py-3.5 px-2 whitespace-nowrap font-mono tabular-nums font-black text-sm text-rose-700">
+                                    {formatINR(w.amount)}
+                                    <div className="text-[10px] font-sans font-medium text-slate-400">
+                                      {w.mode || 'Cash / UPI'}
                                     </div>
-                                    {txn.category && (
-                                      <span className="inline-block mt-0.5 px-2 py-0.5 bg-gray-100 text-gray-600 text-[10px] font-bold rounded-md">
-                                        {txn.category}
-                                      </span>
-                                    )}
                                   </td>
-
-                                  {/* Type */}
-                                  <td className="py-3 px-2 whitespace-nowrap">
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider flex items-center gap-1 w-max ${
-                                      isZero
-                                        ? 'bg-gray-100 text-gray-500'
-                                        : isCredit 
-                                        ? 'bg-emerald-100 text-emerald-800' 
-                                        : 'bg-rose-100 text-rose-800'
-                                    }`}>
-                                      {isZero ? (
-                                        <span>Tracking (₹0)</span>
-                                      ) : isCredit ? (
-                                        <>
-                                          <ArrowDownRight className="w-3 h-3 stroke-[3]" />
-                                          <span>Credit</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <ArrowUpRight className="w-3 h-3 stroke-[3]" />
-                                          <span>Debit</span>
-                                        </>
-                                      )}
-                                    </span>
+                                  <td className="py-3.5 px-2">
+                                    <div className="font-bold text-slate-900">{w.purpose}</div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">
+                                      Paid to: <span className="font-semibold text-slate-700">{w.name}</span> ·{' '}
+                                      {w.category || 'Expenditure'}
+                                    </div>
                                   </td>
-
-                                  {/* Payment Mode */}
-                                  <td className="py-3 px-2 whitespace-nowrap font-medium text-gray-600">
-                                    <span className="px-2 py-0.5 bg-gray-100 rounded-md text-[10px] font-bold text-gray-700">
-                                      {txn.mode || 'UPI'}
-                                    </span>
-                                  </td>
-
-                                  {/* Amount */}
-                                  <td className="py-3 px-2 text-right whitespace-nowrap font-mono font-black text-sm">
-                                    {isZero ? (
-                                      <span className="text-gray-400 font-normal text-xs">₹0</span>
-                                    ) : (
-                                      <span className={isCredit ? 'text-emerald-600' : 'text-rose-600'}>
-                                        {isCredit ? '+' : '-'}₹{txn.amount.toLocaleString('en-IN')}
-                                      </span>
-                                    )}
-                                  </td>
-
-                                  {/* Receipt Proof */}
-                                  <td className="py-3 px-2 text-center whitespace-nowrap">
-                                    {txn.receiptUrl ? (
-                                      <a
-                                        href={txn.receiptUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-orange-100 hover:bg-orange-200 text-orange-800 font-bold rounded-lg transition-colors text-[10px]"
-                                        title="View attached bill or proof"
-                                      >
-                                        <span>Proof</span>
-                                        <ExternalLink className="w-3 h-3" />
-                                      </a>
-                                    ) : (
-                                      <span className="text-gray-300 font-mono text-[11px]">—</span>
-                                    )}
-                                  </td>
-
-                                  {/* Action for Admin/Treasurer */}
-                                  {canManageFunds && (
-                                    <td className="py-3 px-2 text-right whitespace-nowrap">
+                                  <td className="py-3.5 px-2">
+                                    {w.resolutionId ? (
                                       <button
-                                        onClick={() => handleDeleteFund(txn)}
-                                        className="p-1 text-gray-400 hover:text-rose-600 transition-colors rounded-lg hover:bg-rose-50"
-                                        title="Delete this fund transaction (Admin/Treasurer only)"
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewResolution(
+                                            linkedRes || {
+                                              id: w.resolutionId!,
+                                              title: w.resolutionTitle || w.resolutionId!,
+                                              resolution_date: w.date,
+                                              summary: w.purpose,
+                                              passed_by: 'PHDY Executive Committee',
+                                              status: 'Approved'
+                                            }
+                                          )
+                                        }
+                                        className="text-left group"
+                                      >
+                                        <span className="font-mono font-bold text-orange-700 group-hover:underline">
+                                          {w.resolutionId}
+                                        </span>
+                                        {(w.resolutionTitle || linkedRes?.title) && (
+                                          <div className="text-[11px] text-slate-600 line-clamp-1 max-w-[200px]">
+                                            {w.resolutionTitle || linkedRes?.title}
+                                          </div>
+                                        )}
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openAddTransactionModal(undefined, w)}
+                                        className="text-[11px] font-semibold text-amber-700 hover:underline"
+                                      >
+                                        + Link Resolution
+                                      </button>
+                                    )}
+                                  </td>
+                                  <td className="py-3.5 px-2 whitespace-nowrap">
+                                    {w.receiptUrl && isSafeHttpUrl(w.receiptUrl) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPreviewBillTxn(w)}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold"
+                                      >
+                                        <Receipt className="w-3.5 h-3.5" />
+                                        <span>View Bill</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openAddTransactionModal(undefined, w)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold"
+                                      >
+                                        <Upload className="w-3 h-3" />
+                                        <span>Upload Bill</span>
+                                      </button>
+                                    )}
+                                  </td>
+                                  <td className="py-3.5 px-2 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => openAddTransactionModal(undefined, w)}
+                                        className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg"
+                                        title="Edit withdrawal"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteFund(w)}
+                                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                                        title="Delete withdrawal"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
-                                    </td>
-                                  )}
+                                    </div>
+                                  </td>
                                 </tr>
                               );
                             })}
 
-                            {filteredFunds.length === 0 && (
+                            {withdrawalsList.length === 0 && (
                               <tr>
-                                <td colSpan={canManageFunds ? 8 : 7} className="py-12 text-center text-gray-400">
-                                  <p className="font-bold text-sm">No fund transactions match your filter.</p>
-                                  <p className="text-xs mt-1">Try changing month or status filters to view records.</p>
+                                <td colSpan={6} className="py-12 text-center text-slate-400">
+                                  No withdrawals recorded yet. Click &ldquo;Record Withdrawal&rdquo; to log an expense with bill and resolution.
                                 </td>
                               </tr>
                             )}
@@ -1558,104 +2049,185 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                     </div>
                   )}
 
-                  {/* MEMBER SUMMARY LEDGER VIEW */}
+                  {/* TAB 3: GROUP MEMBERS CONTRIBUTION DETAILS */}
                   {fundViewTab === 'member_summary' && (
-                    <div className="space-y-6 pt-6">
+                    <div className="space-y-5 pt-5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="relative flex-1 max-w-md">
-                          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                           <input
                             type="text"
-                            placeholder="Search member by name..."
+                            placeholder="Search group member by name, ID, or phone..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 outline-none focus:ring-2 focus:ring-orange-500"
+                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white"
                           />
                         </div>
 
-                        <div className="text-xs text-gray-500 font-medium">
-                          Showing <strong>{memberLedger.length}</strong> members • Total Collected: <strong className="text-emerald-600">₹{totalInflow.toLocaleString('en-IN')}</strong>
+                        <div className="text-xs text-slate-600 font-medium">
+                          Showing <strong>{memberLedger.length}</strong> group members · Total Collected:{' '}
+                          <strong className="font-mono tabular-nums text-emerald-700">
+                            {formatINR(totalInflow)}
+                          </strong>
                         </div>
                       </div>
 
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
                           <thead>
-                            <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-widest text-gray-400">
-                              <th className="pb-3 px-3">#</th>
-                              <th className="pb-3 px-3">Member Name</th>
-                              <th className="pb-3 px-3 text-right">Total Contributed</th>
-                              <th className="pb-3 px-3">Paid Months Breakdown</th>
-                              <th className="pb-3 px-3 text-center">Status</th>
+                            <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              <th className="py-3 px-2">#</th>
+                              <th className="py-3 px-2">Group Member</th>
+                              <th className="py-3 px-2 text-right">Total Contributed</th>
+                              <th className="py-3 px-2">Contribution History</th>
+                              <th className="py-3 px-2">Status</th>
+                              <th className="py-3 px-2 text-right">Quick Action</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-gray-50">
+                          <tbody className="divide-y divide-slate-100">
                             {memberLedger.map((m, idx) => {
                               const hasPaid = m.totalContributed > 0;
-
                               return (
-                                <tr key={m.name} className="hover:bg-orange-50/20 transition-colors">
-                                  <td className="py-3 px-3 font-mono text-gray-400 text-[11px]">
-                                    {idx + 1}
-                                  </td>
-                                  <td className="py-3 px-3 font-bold text-gray-900 whitespace-nowrap">
-                                    <div className="flex items-center gap-2">
-                                      <div className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center ${
-                                        hasPaid ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-500'
-                                      }`}>
-                                        {m.name.charAt(0).toUpperCase()}
-                                      </div>
-                                      <span>{m.name}</span>
+                                <tr key={m.key} className="hover:bg-slate-50 transition-colors">
+                                  <td className="py-3 px-2 font-mono text-slate-400">{idx + 1}</td>
+                                  <td className="py-3 px-2">
+                                    <div className="font-bold text-slate-900">{m.name}</div>
+                                    <div className="text-[11px] text-slate-400">
+                                      {[m.membershipNumber, m.phone, m.role].filter(Boolean).join(' · ') || 'PHDY Contributor'}
                                     </div>
                                   </td>
-                                  <td className="py-3 px-3 text-right font-mono font-black text-sm whitespace-nowrap">
-                                    <span className={hasPaid ? 'text-emerald-600' : 'text-gray-400'}>
-                                      ₹{m.totalContributed.toLocaleString('en-IN')}
+                                  <td className="py-3 px-2 text-right font-mono tabular-nums font-black text-sm whitespace-nowrap">
+                                    <span className={hasPaid ? 'text-emerald-700' : 'text-slate-400'}>
+                                      {formatINR(m.totalContributed)}
                                     </span>
                                   </td>
-                                  <td className="py-3 px-3">
+                                  <td className="py-3 px-2">
                                     {m.paidRecords.length > 0 ? (
-                                      <div className="flex flex-wrap gap-1 max-w-md">
+                                      <div className="flex flex-wrap gap-1.5 max-w-md">
                                         {m.paidRecords.map((r, rIdx) => (
                                           <span
-                                            key={rIdx}
-                                            className="px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-[10px] font-bold"
-                                            title={`${r.month}: ₹${r.amount} (${r.mode})`}
+                                            key={r.id || rIdx}
+                                            className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px] font-mono tabular-nums"
+                                            title={`${r.month}: ${formatINR(r.amount)} (${r.mode})`}
                                           >
-                                            {r.month}: ₹{r.amount}
+                                            {r.month}: {formatINR(r.amount)}
                                           </span>
                                         ))}
                                       </div>
                                     ) : (
-                                      <span className="text-gray-400 italic text-[11px]">
+                                      <span className="text-slate-400 italic text-[11px]">
                                         No contributions recorded yet
                                       </span>
                                     )}
                                   </td>
-                                  <td className="py-3 px-3 text-center whitespace-nowrap">
-                                    {hasPaid ? (
-                                      <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-black uppercase">
-                                        Active Contributor
-                                      </span>
-                                    ) : (
-                                      <span className="px-2.5 py-1 bg-gray-100 text-gray-500 rounded-full text-[10px] font-bold">
-                                        Pending Dues
-                                      </span>
-                                    )}
+                                  <td className="py-3 px-2 whitespace-nowrap">
+                                    <span
+                                      className={`text-[11px] font-bold ${
+                                        hasPaid ? 'text-emerald-700' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {hasPaid ? `${m.paidRecords.length} payment${m.paidRecords.length === 1 ? '' : 's'}` : 'Pending'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-2 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openAddTransactionModal({
+                                          type: 'Credit',
+                                          name: m.name,
+                                          category: 'Monthly Dues',
+                                          purpose: 'PHDY Member Contribution'
+                                        })
+                                      }
+                                      className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-[11px] font-bold"
+                                    >
+                                      + Log Contribution
+                                    </button>
                                   </td>
                                 </tr>
                               );
                             })}
-
-                            {memberLedger.length === 0 && (
-                              <tr>
-                                <td colSpan={5} className="py-12 text-center text-gray-400">
-                                  No members match your search.
-                                </td>
-                              </tr>
-                            )}
                           </tbody>
                         </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 4: CHARTS & ANALYTICS */}
+                  {fundViewTab === 'analytics' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-6">
+                      <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/40">
+                        <h3 className="text-sm font-bold text-slate-900 mb-1">
+                          Monthly Inflow vs Withdrawal Trends
+                        </h3>
+                        <p className="text-[11px] text-slate-500 mb-4">Credits compared against debits</p>
+                        <div className="h-[260px] w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                              <XAxis
+                                dataKey="month"
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fontSize: 10, fontWeight: 600, fill: '#64748b' }}
+                                tickFormatter={(val) => val.substring(0, 3)}
+                              />
+                              <YAxis
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fontSize: 10, fontWeight: 600, fill: '#64748b' }}
+                                tickFormatter={(val) => `₹${val}`}
+                              />
+                              <Tooltip />
+                              <Area
+                                type="monotone"
+                                dataKey="inflow"
+                                stroke="#059669"
+                                strokeWidth={2}
+                                fill="#10b981"
+                                fillOpacity={0.12}
+                                name="Contributions"
+                              />
+                              <Area
+                                type="monotone"
+                                dataKey="outflow"
+                                stroke="#e11d48"
+                                strokeWidth={2}
+                                fill="#f43f5e"
+                                fillOpacity={0.12}
+                                name="Withdrawals"
+                              />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+
+                      <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/40">
+                        <h3 className="text-sm font-bold text-slate-900 mb-1">Category Breakdown</h3>
+                        <p className="text-[11px] text-slate-500 mb-4">Top categories by rupee volume</p>
+                        <div className="h-[260px] w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={categoryChartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                              <XAxis
+                                dataKey="category"
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fontSize: 10, fontWeight: 600, fill: '#64748b' }}
+                                tickFormatter={(v) => (v.length > 10 ? `${v.slice(0, 10)}…` : v)}
+                              />
+                              <YAxis
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fontSize: 10, fontWeight: 600, fill: '#64748b' }}
+                              />
+                              <Tooltip />
+                              <Bar dataKey="credit" fill="#059669" radius={[4, 4, 0, 0]} name="Credits" />
+                              <Bar dataKey="debit" fill="#e11d48" radius={[4, 4, 0, 0]} name="Withdrawals" />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1663,68 +2235,116 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               </div>
             )}
 
-            {/* SUBSECTION: RESOLUTIONS & MINUTES */}
+            {/* SUBSECTION 2: RESOLUTIONS & MINUTES */}
             {activeSubsection === 'resolutions' && (
-              <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100 space-y-6">
-                <div className="pb-4 border-b border-gray-100">
-                  <h2 className="text-2xl font-black text-gray-900 tracking-tight">
-                    PHDY Internal Resolutions & Minutes Archive
-                  </h2>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Formal decisions passed by the General Body and Executive Committee of Pedda Harivanam Development Youth.
-                  </p>
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                      PHDY Executive Resolutions &amp; Minutes
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Formal committee resolutions authorizing village initiatives and fund disbursements.
+                    </p>
+                  </div>
+                  {isAdmin && (
+                    <button
+                      onClick={() => setIsAddResolutionOpen(true)}
+                      className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Resolution</span>
+                    </button>
+                  )}
                 </div>
 
-                <div className="space-y-4">
-                  {PHDY_INTERNAL_RESOLUTIONS.map((res) => (
-                    <div key={res.id} className="p-5 bg-orange-50/40 rounded-2xl border border-orange-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <span className="px-2 py-0.5 bg-orange-600 text-white font-mono font-bold text-[10px] rounded">
-                            {res.id}
-                          </span>
-                          <span className="text-xs font-bold text-gray-500">{res.date}</span>
-                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-black text-[10px] rounded uppercase">
-                            {res.status}
-                          </span>
+                <div className="space-y-3">
+                  {resolutions.map((res) => {
+                    const spend = resolutionSpendMap.get(res.id);
+                    return (
+                      <div
+                        key={res.id}
+                        className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-mono font-bold text-orange-700">{res.id}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-mono text-slate-600">{res.resolution_date}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-bold text-emerald-700">{res.status}</span>
+                            {res.approved_budget ? (
+                              <>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-mono font-bold text-slate-800">
+                                  Budget: {formatINR(res.approved_budget)}
+                                </span>
+                              </>
+                            ) : null}
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900">{res.title}</h3>
+                          <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">{res.summary}</p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            Authority: {res.passed_by}
+                            {canAccessFunds && spend
+                              ? ` · Linked withdrawals: ${spend.count} (${formatINR(spend.totalAmount)})`
+                              : ''}
+                          </p>
                         </div>
-                        <h3 className="text-base font-bold text-gray-900 mb-1">{res.title}</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed max-w-2xl">{res.summary}</p>
-                        <p className="text-[11px] font-bold text-orange-800 mt-2">Authority: {res.passedBy}</p>
+
+                        {canAccessFunds && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openAddTransactionModal({
+                                type: 'Debit',
+                                resolutionId: res.id,
+                                resolutionTitle: res.title,
+                                purpose: res.title
+                              })
+                            }
+                            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 rounded-lg text-xs font-bold whitespace-nowrap shrink-0"
+                          >
+                            Log Withdrawal for Resolution
+                          </button>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* SUBSECTION: ASSETS & EQUIPMENT INVENTORY */}
+            {/* SUBSECTION 3: ASSETS & EQUIPMENT INVENTORY */}
             {activeSubsection === 'assets' && (
-              <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100 space-y-6">
-                <div className="pb-4 border-b border-gray-100">
-                  <h2 className="text-2xl font-black text-gray-900 tracking-tight">
-                    Youth Asset & Equipment Inventory
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+                <div className="pb-4 border-b border-slate-100">
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                    Youth Asset &amp; Equipment Inventory
                   </h2>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Physical equipment, sports materials, and sound machinery owned by PHDY for public community usage.
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Physical equipment, sports materials, and community hardware owned by PHDY.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {PHDY_INTERNAL_ASSETS.map((asset) => (
-                    <div key={asset.id} className="p-5 rounded-2xl bg-gray-50 border border-gray-200 flex flex-col justify-between">
+                    <div
+                      key={asset.id}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between"
+                    >
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="font-mono text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
-                            {asset.id}
-                          </span>
-                          <span className="font-bold text-xs text-gray-700">{asset.cost}</span>
+                          <span className="font-mono text-[11px] font-bold text-orange-700">{asset.id}</span>
+                          <span className="font-mono font-bold text-xs text-slate-800">{asset.cost}</span>
                         </div>
-                        <h3 className="font-bold text-sm text-gray-900 mb-2">{asset.name}</h3>
-                        <p className="text-[11px] text-gray-500">Condition: <span className="font-semibold text-gray-700">{asset.condition}</span></p>
+                        <h3 className="font-bold text-sm text-slate-900 mb-1.5">{asset.name}</h3>
+                        <p className="text-xs text-slate-500">
+                          Condition: <span className="font-semibold text-slate-700">{asset.condition}</span>
+                        </p>
                       </div>
-                      <div className="mt-4 pt-3 border-t border-gray-200/60 text-[10px] text-gray-500 font-medium">
-                        Custodian: <span className="font-bold text-gray-800">{asset.custodian}</span>
+                      <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] text-slate-500">
+                        Custodian: <span className="font-bold text-slate-800">{asset.custodian}</span>
                       </div>
                     </div>
                   ))}
@@ -1732,57 +2352,64 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               </div>
             )}
 
-            {/* SUBSECTION: RULES & ROLES */}
+            {/* SUBSECTION 4: RULES & ROLES */}
             {activeSubsection === 'guidelines' && (
-              <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-gray-100 space-y-6">
-                <div className="pb-4 border-b border-gray-100">
-                  <h2 className="text-2xl font-black text-gray-900 tracking-tight">
-                    PHDY Internal Constitution & Roles
+              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+                <div className="pb-4 border-b border-slate-100">
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                    PHDY Internal Constitution &amp; Roles
                   </h2>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Core operational standards and duties for enrolled Pedda Harivanam Development Youth members.
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Core operational standards and duties for Pedda Harivanam Development Youth members.
                   </p>
                 </div>
 
-                <div className="prose text-xs text-gray-700 space-y-4 max-w-none">
-                  <div className="p-4 bg-orange-50 rounded-xl border border-orange-200">
-                    <h4 className="font-bold text-orange-900 mb-1">1. Fund Collection Integrity</h4>
-                    <p>All contributions collected from youth or donors must be recorded within 24 hours into the Phdy_funds register with a digital receipt or voucher. Cash entries must be verified by the Treasurer.</p>
+                <div className="text-xs text-slate-700 space-y-3">
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <h4 className="font-bold text-slate-900 mb-1">1. Fund &amp; Voucher Accountability</h4>
+                    <p>
+                      All member contributions and village disbursements are recorded directly in the central Supabase ledger with supporting bills and executive resolution references.
+                    </p>
                   </div>
-                  <div className="p-4 bg-orange-50 rounded-xl border border-orange-200">
-                    <h4 className="font-bold text-orange-900 mb-1">2. Non-Partisan Village Development</h4>
-                    <p>PHDY operates strictly as a non-partisan youth welfare coalition dedicated purely to education, infrastructure accountability, healthcare access, and youth empowerment in Pedda Harivanam.</p>
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <h4 className="font-bold text-slate-900 mb-1">2. Non-Partisan Village Development</h4>
+                    <p>
+                      PHDY operates strictly as a non-partisan youth welfare coalition dedicated to education, infrastructure accountability, healthcare access, and youth empowerment in Pedda Harivanam.
+                    </p>
                   </div>
-                  <div className="p-4 bg-orange-50 rounded-xl border border-orange-200">
-                    <h4 className="font-bold text-orange-900 mb-1">3. RTI & Grama Sabha Transparency</h4>
-                    <p>Youth representatives have a duty to attend every village Grama Sabha, query panchayat expenditure vouchers, and assist villagers with public interest grievances.</p>
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <h4 className="font-bold text-slate-900 mb-1">3. RTI &amp; Grama Sabha Transparency</h4>
+                    <p>
+                      Youth representatives attend village Grama Sabhas, review panchayat expenditure vouchers, and assist villagers with public interest grievances.
+                    </p>
                   </div>
                 </div>
               </div>
             )}
-
           </main>
         </div>
       </div>
 
-      {/* MODAL: ADD TRANSACTION */}
-      {isAddModalOpen && (
+      {/* MODAL: ADD / EDIT TRANSACTION */}
+      {isAddModalOpen && canManageFunds && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl border border-gray-100 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsAddModalOpen(false)}
-              className="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors"
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-xl font-black text-gray-900 mb-1">Record PHDY Fund Transaction</h3>
-            <p className="text-xs text-gray-500 mb-6">
-              Saves to Google Sheet <span className="font-bold text-orange-600">"Phdy_funds"</span> and updates live balance.
+            <h3 className="text-lg font-black text-slate-900 mb-1">
+              {editingTxnId ? 'Edit PHDY Accounting Entry' : 'Record PHDY Accounting Entry'}
+            </h3>
+            <p className="text-xs text-slate-500 mb-5">
+              Saves directly to Supabase and syncs live balances across the dashboard.
             </p>
 
             {formError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs font-bold flex items-center gap-2">
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-bold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{formError}</span>
               </div>
@@ -1796,153 +2423,241 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             )}
 
             <form onSubmit={handleAddTransactionSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                {/* Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Date</label>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Date
+                  </label>
                   <input
                     type="date"
                     required
                     value={formState.date}
-                    onChange={e => setFormState({ ...formState, date: e.target.value })}
-                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
+                    onChange={(e) => setFormState({ ...formState, date: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
 
-                {/* Type */}
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Transaction Type</label>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Type
+                  </label>
                   <select
                     value={formState.type}
-                    onChange={e => setFormState({ ...formState, type: e.target.value })}
-                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-orange-500"
+                    onChange={(e) => setFormState({ ...formState, type: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-orange-500"
                   >
-                    <option value="Credit">Credit (Inflow / Contribution)</option>
-                    <option value="Debit">Debit (Outflow / Expense)</option>
+                    <option value="Credit">Credit (Member Contribution)</option>
+                    <option value="Debit">Debit (Withdrawal / Expense)</option>
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Voucher / Ref No
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="VCH-2025-001"
+                    value={formState.voucherNo}
+                    onChange={(e) => setFormState({ ...formState, voucherNo: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none focus:ring-2 focus:ring-orange-500"
+                  />
                 </div>
               </div>
 
-              {/* Contributor / Payee */}
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                  {formState.type === 'Credit' ? 'Contributor / Member / Donor Name' : 'Payee / Vendor / Recipient Name'}
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    {formState.type === 'Credit'
+                      ? 'Member / Contributor Name'
+                      : 'Vendor / Payee / Withdrawn By'}
+                  </label>
+                  {activeMembers.length > 0 && formState.type === 'Credit' && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) setFormState({ ...formState, name: e.target.value });
+                      }}
+                      className="text-[11px] text-orange-700 font-bold bg-transparent outline-none cursor-pointer"
+                    >
+                      <option value="">Pick member...</option>
+                      {activeMembers.map((m) => (
+                        <option key={m.id || m.name} value={m.name}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
                 <input
                   type="text"
                   required
-                  placeholder="e.g., Ravi Kumar, Youth Committee, Adoni Hardware"
+                  placeholder={
+                    formState.type === 'Credit'
+                      ? 'e.g., Bariki Jagadeesh'
+                      : 'e.g., Sri Sai Electricals / Youth Committee'
+                  }
                   value={formState.name}
-                  onChange={e => setFormState({ ...formState, name: e.target.value })}
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
+                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                {/* Amount */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Amount (₹)</label>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Amount (₹)
+                  </label>
                   <input
                     type="number"
                     required
                     min="1"
-                    placeholder="e.g., 5000"
+                    placeholder="e.g., 2500"
                     value={formState.amount}
-                    onChange={e => setFormState({ ...formState, amount: e.target.value })}
-                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-orange-500"
+                    onChange={(e) => setFormState({ ...formState, amount: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
 
-                {/* Payment Mode */}
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Payment Mode</label>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Mode
+                  </label>
                   <select
                     value={formState.mode}
-                    onChange={e => setFormState({ ...formState, mode: e.target.value })}
-                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-orange-500"
+                    onChange={(e) => setFormState({ ...formState, mode: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-orange-500"
                   >
                     <option value="UPI">UPI / PhonePe / GPay</option>
                     <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer (NEFT/IMPS)</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
                     <option value="Cheque">Cheque</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={formState.category}
+                    onChange={(e) => setFormState({ ...formState, category: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-orange-500"
+                  >
+                    <option value="Monthly Dues">Monthly Dues</option>
+                    <option value="Village Welfare">Village Welfare</option>
+                    <option value="Streetlights & Power">Streetlights &amp; Power</option>
+                    <option value="Youth Sports">Youth Sports</option>
+                    <option value="Festival & Celebrations">Festival &amp; Celebrations</option>
+                    <option value="Education & Library">Education &amp; Library</option>
+                    <option value="Sanitation">Sanitation</option>
+                    <option value="Emergency Medical">Emergency Medical</option>
+                    <option value="General Contribution">General Contribution</option>
                   </select>
                 </div>
               </div>
 
-              {/* Purpose */}
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Purpose / Description</label>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  {formState.type === 'Debit' ? 'Withdrawn For (Purpose / Work Details)' : 'Purpose / Remarks'}
+                </label>
                 <textarea
                   required
                   rows={2}
-                  placeholder="Reason for payment or collection..."
+                  placeholder={
+                    formState.type === 'Debit'
+                      ? 'Specify exactly what the withdrawn money is used for...'
+                      : 'Monthly contribution or special donation note...'
+                  }
                   value={formState.purpose}
-                  onChange={e => setFormState({ ...formState, purpose: e.target.value })}
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
+                  onChange={(e) => setFormState({ ...formState, purpose: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
 
-              {/* Category */}
-              <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">Category</label>
-                <select
-                  value={formState.category}
-                  onChange={e => setFormState({ ...formState, category: e.target.value })}
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-orange-500"
-                >
-                  <option value="Monthly Dues">Monthly Dues</option>
-                  <option value="Village Welfare">Village Welfare</option>
-                  <option value="Streetlights & Power">Streetlights & Power</option>
-                  <option value="Youth Sports">Youth Sports</option>
-                  <option value="Festival & Celebrations">Festival & Celebrations</option>
-                  <option value="Education & Library">Education & Library</option>
-                  <option value="Sanitation">Sanitation</option>
-                  <option value="Emergency Medical">Emergency Medical</option>
-                  <option value="General Contribution">General Contribution</option>
-                </select>
+              {/* Linked Resolution Section */}
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+                <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Linked Meeting Resolution {formState.type === 'Debit' ? '(Recommended for Withdrawals)' : '(Optional)'}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <select
+                    value={formState.resolutionId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const match = resolutions.find((r) => r.id === val);
+                      setFormState({
+                        ...formState,
+                        resolutionId: val,
+                        resolutionTitle: match ? match.title : formState.resolutionTitle
+                      });
+                    }}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none"
+                  >
+                    <option value="">Select existing resolution...</option>
+                    {resolutions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.id} — {r.title}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Or enter Resolution Ref (e.g. RES-2025-04)"
+                    value={formState.resolutionId}
+                    onChange={(e) => setFormState({ ...formState, resolutionId: e.target.value })}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs font-mono outline-none"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Resolution title / authorization summary"
+                  value={formState.resolutionTitle}
+                  onChange={(e) => setFormState({ ...formState, resolutionTitle: e.target.value })}
+                  className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs outline-none"
+                />
               </div>
 
-              {/* Proof / Bill Upload */}
+              {/* Bill / Receipt Upload */}
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                  Receipt / Proof (Image or PDF)
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Bill / Voucher / Receipt Proof (Image or PDF)
                 </label>
                 <input
                   type="file"
                   accept="image/*,.pdf"
-                  onChange={e => setFormFile(e.target.files ? e.target.files[0] : null)}
-                  className="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200 cursor-pointer"
+                  onChange={(e) => setFormFile(e.target.files ? e.target.files[0] : null)}
+                  className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200 cursor-pointer"
                 />
-                <p className="text-[10px] text-gray-400 mt-1">Or paste direct proof URL below</p>
                 <input
                   type="url"
-                  placeholder="https://..."
+                  placeholder="Or paste https:// bill link"
                   value={formState.billLink}
-                  onChange={e => setFormState({ ...formState, billLink: e.target.value })}
-                  className="w-full mt-1 p-2 bg-gray-50 border border-gray-200 rounded-lg text-xs font-mono outline-none"
+                  onChange={(e) => setFormState({ ...formState, billLink: e.target.value })}
+                  className="w-full mt-2 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono outline-none"
                 />
               </div>
 
-              <div className="pt-4 flex justify-end gap-3">
+              <div className="pt-3 flex justify-end gap-2.5 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs transition-colors"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="px-6 py-2.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-black rounded-xl text-xs transition-all shadow-md active:scale-95 flex items-center gap-2"
+                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
                 >
                   {formSubmitting ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Save Transaction</span>
+                    <span>{editingTxnId ? 'Update Entry' : 'Save to Supabase'}</span>
                   )}
                 </button>
               </div>
@@ -1951,6 +2666,238 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
         </div>
       )}
 
+      {/* MODAL: ADD RESOLUTION */}
+      {isAddResolutionOpen && isAdmin && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 relative">
+            <button
+              onClick={() => setIsAddResolutionOpen(false)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-lg font-black text-slate-900 mb-1">Add PHDY Resolution</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Resolutions saved here can be linked directly to fund withdrawals.
+            </p>
+
+            {resolutionError && (
+              <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-bold">
+                {resolutionError}
+              </div>
+            )}
+
+            <form onSubmit={handleAddResolutionSubmit} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Resolution ID
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={`RES-${new Date().getFullYear()}-0${resolutions.length + 1}`}
+                    value={resolutionForm.id}
+                    onChange={(e) => setResolutionForm({ ...resolutionForm, id: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={resolutionForm.resolution_date}
+                    onChange={(e) =>
+                      setResolutionForm({ ...resolutionForm, resolution_date: e.target.value })
+                    }
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Resolution Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g., Streetlight Repair & Solar Installation Fund"
+                  value={resolutionForm.title}
+                  onChange={(e) => setResolutionForm({ ...resolutionForm, title: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Approved Budget (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Optional"
+                    value={resolutionForm.approved_budget}
+                    onChange={(e) =>
+                      setResolutionForm({ ...resolutionForm, approved_budget: e.target.value })
+                    }
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={resolutionForm.status}
+                    onChange={(e) => setResolutionForm({ ...resolutionForm, status: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                  >
+                    <option value="Approved">Approved</option>
+                    <option value="Executed">Executed</option>
+                    <option value="Pending">Pending</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Minutes / Resolution Summary
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Describe the approved decision and spending limit..."
+                  value={resolutionForm.summary}
+                  onChange={(e) => setResolutionForm({ ...resolutionForm, summary: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddResolutionOpen(false)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resolutionSubmitting}
+                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl text-xs"
+                >
+                  {resolutionSubmitting ? 'Saving...' : 'Save Resolution'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: BILL / VOUCHER PREVIEW */}
+      {previewBillTxn && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] flex flex-col">
+            <button
+              onClick={() => setPreviewBillTxn(null)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="mb-4 pr-8">
+              <div className="font-mono text-xs font-bold text-orange-700">
+                {previewBillTxn.voucherNo || previewBillTxn.id} · {previewBillTxn.date}
+              </div>
+              <h3 className="text-base font-black text-slate-900 mt-0.5">{previewBillTxn.purpose}</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {previewBillTxn.name} ·{' '}
+                <strong className="font-mono text-slate-900">{formatINR(previewBillTxn.amount)}</strong>
+                {previewBillTxn.resolutionId ? ` · Resolution: ${previewBillTxn.resolutionId}` : ''}
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-slate-100 rounded-xl border border-slate-200 p-3 flex items-center justify-center min-h-[260px]">
+              {previewBillTxn.receiptUrl && isSafeHttpUrl(previewBillTxn.receiptUrl) ? (
+                previewBillTxn.receiptUrl.toLowerCase().endsWith('.pdf') ? (
+                  <iframe
+                    src={previewBillTxn.receiptUrl}
+                    title="Bill PDF"
+                    className="w-full h-[420px] rounded-lg bg-white"
+                  />
+                ) : (
+                  <img
+                    src={previewBillTxn.receiptUrl}
+                    alt="Bill receipt"
+                    className="max-h-[420px] object-contain rounded-lg"
+                  />
+                )
+              ) : (
+                <p className="text-xs text-slate-500">Invalid or unavailable bill URL.</p>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-between items-center">
+              {previewBillTxn.receiptUrl && isSafeHttpUrl(previewBillTxn.receiptUrl) ? (
+                <a
+                  href={previewBillTxn.receiptUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:underline"
+                >
+                  <span>Open Original File</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              ) : (
+                <span />
+              )}
+              <button
+                onClick={() => setPreviewBillTxn(null)}
+                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: RESOLUTION DETAIL */}
+      {previewResolution && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 relative">
+            <button
+              onClick={() => setPreviewResolution(null)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="font-mono text-xs font-bold text-orange-700 mb-1">
+              {previewResolution.id} · {previewResolution.resolution_date}
+            </div>
+            <h3 className="text-lg font-black text-slate-900 mb-2">{previewResolution.title}</h3>
+            <p className="text-xs text-slate-600 leading-relaxed mb-4">{previewResolution.summary}</p>
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1">
+              <div>
+                <strong>Passed By:</strong> {previewResolution.passed_by}
+              </div>
+              <div>
+                <strong>Status:</strong> {previewResolution.status}
+              </div>
+              {previewResolution.approved_budget ? (
+                <div>
+                  <strong>Approved Budget:</strong>{' '}
+                  <span className="font-mono font-bold">{formatINR(previewResolution.approved_budget)}</span>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
