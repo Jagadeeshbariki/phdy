@@ -310,44 +310,76 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
     bundle.fundTransfers.filter((t) => t.status === 'submitted').length;
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] bg-slate-50">
+    <div className="min-h-[calc(100vh-5rem)] bg-slate-50 pb-20 lg:pb-0">
       {/* Top workspace bar */}
-      <div className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <div className="border-b border-slate-200 bg-white px-3.5 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileNavOpen(!mobileNavOpen)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 lg:hidden"
+              className="rounded-lg border border-slate-200 p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-600 lg:hidden shrink-0"
               aria-label="Toggle finance navigation"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900">
-                PHDY Accounts & Financial Transparency
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-lg font-bold text-slate-900 truncate">
+                PHDY Accounts &amp; Finance
               </h1>
-              <p className="text-xs text-slate-500">
-                Signed in as {profile?.full_name || user.email} • {roleBadgeLabel}
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                {profile?.full_name || user.email} · {roleBadgeLabel}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => loadData()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 min-h-[40px] text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              <span className="hidden xs:inline sm:inline">Refresh</span>
             </button>
           </div>
         </div>
       </div>
 
+      {/* Mobile horizontal quick module switcher */}
+      <div className="lg:hidden border-b border-slate-200 bg-white px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {allowedNav.map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveSection(item.id);
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 min-h-[38px] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                active
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-white' : 'text-slate-500'}`} />
+              <span>{item.label}</span>
+              {item.id === 'approvals' && pendingBadgeCount > 0 && (
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  active ? 'bg-white text-orange-700' : 'bg-orange-600 text-white'
+                }`}>
+                  {pendingBadgeCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Toast alert */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-lg">
+        <div className="fixed bottom-20 lg:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 sm:max-w-sm rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-lg">
           <div className="flex items-center gap-2">
             <AlertCircle className={`h-4 w-4 shrink-0 ${toast.isError ? 'text-rose-400' : 'text-emerald-400'}`} />
             <span>{toast.msg}</span>
@@ -356,14 +388,31 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
       )}
 
       <div className="mx-auto flex max-w-[1440px]">
+        {mobileNavOpen && (
+          <div
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          />
+        )}
+
         {/* Fixed 260px Left Sidebar (Desktop) + Drawer (Mobile) */}
         <aside
           className={`${
-            mobileNavOpen ? 'fixed inset-y-0 left-0 z-40 mt-20 block w-[260px] shadow-xl' : 'hidden'
-          } lg:block lg:w-[260px] shrink-0 border-r border-slate-200 bg-white p-3`}
+            mobileNavOpen
+              ? 'fixed top-[54px] bottom-[58px] left-0 z-50 block w-[270px] overflow-y-auto pb-8 shadow-xl'
+              : 'hidden'
+          } lg:block lg:static lg:w-[260px] shrink-0 border-r border-slate-200 bg-white p-3`}
         >
-          <div className="mb-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Finance Modules ({allowedNav.length})
+          <div className="mb-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span>Finance Modules ({allowedNav.length})</span>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="lg:hidden p-1 text-slate-500 hover:text-slate-900"
+              aria-label="Close menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
           <nav className="space-y-0.5">
             {allowedNav.map((item) => {
@@ -376,7 +425,7 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
                     setActiveSection(item.id);
                     setMobileNavOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 min-h-[42px] text-left text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-orange-50 text-orange-700'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
@@ -398,7 +447,7 @@ const FinancePage: React.FC<FinancePageProps> = ({ onNavigate }) => {
         </aside>
 
         {/* Main Workspace Canvas */}
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
+        <main className="min-w-0 flex-1 p-3 sm:p-6">
           {loading ? (
             <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
               Loading PHDY Finance ledger and accounts...

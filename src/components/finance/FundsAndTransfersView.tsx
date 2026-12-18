@@ -167,13 +167,13 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
         </div>
 
         {isStaff && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {isFinanceAdmin && (
               <>
                 <button
                   type="button"
                   onClick={() => setShowCreateFund(true)}
-                  className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 min-h-[40px] bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4" />
                   <span>New Custom Fund</span>
@@ -184,7 +184,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                     setAllocForm((prev) => ({ ...prev, fund_id: bundle.funds[0]?.id || '' }));
                     setShowAllocModal(true);
                   }}
-                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 min-h-[40px] bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0"
                 >
                   Allocate to Project
                 </button>
@@ -200,7 +200,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 }));
                 setShowTransferModal(true);
               }}
-              className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 min-h-[40px] bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>Inter-Fund Transfer</span>
@@ -359,8 +359,8 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
 
       {/* Create Fund Modal */}
       {showCreateFund && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Create Custom Fund Category</h3>
             <form onSubmit={handleCreateFund} className="space-y-3 text-xs">
               <input
@@ -370,7 +370,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 onChange={(e) => setFundForm({ ...fundForm, name: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   required
                   placeholder="Fund Type (e.g. CSR / Campaign)"
@@ -405,7 +405,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 rows={2}
               />
-              <div className="grid grid-cols-2 gap-3 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <input
                   type="number"
                   min="0"
@@ -415,7 +415,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                   onChange={(e) => setFundForm({ ...fundForm, allocated_amount: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
-                <label className="flex items-center gap-2 font-medium text-slate-700">
+                <label className="flex items-center gap-2 font-medium text-slate-700 min-h-[38px]">
                   <input
                     type="checkbox"
                     checked={fundForm.is_restricted}
@@ -424,18 +424,18 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                   <span>Restricted Fund</span>
                 </label>
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowCreateFund(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] bg-orange-600 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Saving...' : 'Create Fund'}
                 </button>
@@ -447,8 +447,8 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
 
       {/* Allocate Modal */}
       {showAllocModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Allocate Fund to Project</h3>
             <form onSubmit={handleAllocateFund} className="space-y-3 text-xs">
               <select
@@ -493,18 +493,18 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 onChange={(e) => setAllocForm({ ...allocForm, purpose: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg"
               />
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAllocModal(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-slate-900 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] bg-slate-900 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Saving...' : 'Save Allocation'}
                 </button>
@@ -516,8 +516,8 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
 
       {/* Inter-Fund Transfer Modal */}
       {showTransferModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Request Inter-Fund Transfer</h3>
             <p className="text-xs text-slate-500">
               Restricted funds cannot be transferred out. Transfers require Finance Admin approval before posting.
@@ -553,7 +553,7 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                     </option>
                   ))}
               </select>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   required
                   type="number"
@@ -579,18 +579,18 @@ export const FundsAndTransfersView: React.FC<Props> = ({ bundle, role, userId, o
                 onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg"
               />
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowTransferModal(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] bg-orange-600 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Submitting...' : 'Submit Transfer'}
                 </button>

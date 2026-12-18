@@ -184,8 +184,8 @@ export const SetPasswordPage: React.FC<SetPasswordPageProps> = ({ onLoginSuccess
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 bg-slate-50 py-12 animate-fadeIn">
-      <div className="bg-white rounded-[36px] p-8 md:p-12 shadow-2xl border border-orange-100/70 w-full max-w-md relative overflow-hidden">
+    <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 bg-slate-50 py-6 sm:py-12 animate-fadeIn">
+      <div className="bg-white rounded-2xl sm:rounded-[36px] p-5 sm:p-8 md:p-12 shadow-2xl border border-orange-100/70 w-full max-w-md relative overflow-hidden">
         {/* Subtle decorative glow */}
         <div className="absolute top-0 right-0 w-36 h-36 bg-orange-500/10 rounded-full blur-3xl pointer-events-none"></div>
 

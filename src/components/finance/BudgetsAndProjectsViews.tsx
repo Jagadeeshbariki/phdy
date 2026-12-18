@@ -361,7 +361,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                 </div>
                 <div className="space-y-2">
                   {lineItems.map((row, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 sm:p-0 bg-slate-50 sm:bg-transparent rounded-lg">
                       <input
                         placeholder="Item title"
                         value={row.line_title}
@@ -370,7 +370,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                             prev.map((r, i) => (i === idx ? { ...r, line_title: e.target.value } : r))
                           )
                         }
-                        className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                        className="sm:col-span-4 rounded-lg border border-slate-300 px-2.5 py-2 text-xs bg-white"
                       />
                       <select
                         value={row.expense_category_id}
@@ -379,7 +379,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                             prev.map((r, i) => (i === idx ? { ...r, expense_category_id: e.target.value } : r))
                           )
                         }
-                        className="col-span-4 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                        className="sm:col-span-4 rounded-lg border border-slate-300 px-2 py-2 text-xs bg-white"
                       >
                         <option value="">Category...</option>
                         {bundle.expenseCategories.map((c) => (
@@ -388,26 +388,29 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        placeholder="Amount ₹"
-                        value={row.planned_amount}
-                        onChange={(e) =>
-                          setLineItems((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, planned_amount: e.target.value } : r))
-                          )
-                        }
-                        className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeLineRow(idx)}
-                        className="col-span-1 text-slate-400 hover:text-rose-600 text-center"
-                      >
-                        <X className="h-4 w-4 mx-auto" />
-                      </button>
+                      <div className="sm:col-span-4 flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          placeholder="Amount ₹"
+                          value={row.planned_amount}
+                          onChange={(e) =>
+                            setLineItems((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, planned_amount: e.target.value } : r))
+                            )
+                          }
+                          className="flex-1 rounded-lg border border-slate-300 px-2.5 py-2 text-xs tabular-nums bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeLineRow(idx)}
+                          className="p-2 text-slate-400 hover:text-rose-600 text-center shrink-0"
+                          aria-label="Remove line item"
+                        >
+                          <X className="h-4 w-4 mx-auto" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -550,7 +553,7 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {bundle.projects.length === 0 ? (
-          <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-10 text-center">
+          <div className="col-span-full rounded-xl border border-slate-200 bg-white p-10 text-center">
             <FolderKanban className="mx-auto h-8 w-8 text-slate-400" />
             <p className="mt-2 text-sm font-medium text-slate-700">No development projects found yet.</p>
           </div>
@@ -565,11 +568,11 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
                   setSelectedProject(p);
                   setCompletionUrl(p.completion_report_url || '');
                 }}
-                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-5 hover:border-orange-300 transition-colors"
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 sm:p-5 hover:border-orange-300 transition-colors"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-semibold text-slate-500">{p.project_code}</span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
@@ -588,7 +591,7 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
+                <div className="mt-4 grid grid-cols-1 xs:grid-cols-3 sm:grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs">
                   <div>
                     <span className="text-slate-500">Approved Budget</span>
                     <p className="font-bold text-slate-900 tabular-nums">{formatINR(p.approved_budget)}</p>
@@ -637,14 +640,14 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
 
       {/* Project Detail & Expense Drilldown Modal */}
       {selectedProject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 sm:p-6 shadow-xl border border-slate-200">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <span className="font-mono text-xs font-semibold text-slate-500">{selectedProject.project_code}</span>
                 <h3 className="text-lg font-bold text-slate-900">{selectedProject.name}</h3>
               </div>
-              <button onClick={() => setSelectedProject(null)} className="text-slate-400 hover:text-slate-700">
+              <button onClick={() => setSelectedProject(null)} className="text-slate-400 hover:text-slate-700 p-1">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -656,7 +659,7 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs">
                 <div className="rounded-lg border border-slate-200 p-3">
                   <span className="text-slate-500">Approved Budget</span>
                   <p className="text-base font-bold text-slate-900 tabular-nums">
@@ -767,8 +770,8 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
 
       {/* Create Project Modal */}
       {showNewModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-4 sm:p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-lg font-bold text-slate-900">Create Development Project</h3>
               <button onClick={() => setShowNewModal(false)} className="text-slate-400 hover:text-slate-700">
@@ -785,7 +788,7 @@ export const ProjectTrackingView: React.FC<ProjectTrackingViewProps> = ({
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Approved Budget (₹) *</label>
                   <input

@@ -55,8 +55,8 @@ export const MembershipStatusPage: React.FC<MembershipStatusPageProps> = ({ onNa
   // 1. APPROVED STATE (Record exists in `members` table)
   if (membership && membership.status === 'active') {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-emerald-200 rounded-3xl p-8 shadow-xl shadow-emerald-500/5 text-center relative overflow-hidden">
+      <div className="max-w-2xl mx-auto px-3 sm:px-6 py-6 sm:py-12">
+        <div className="bg-white border border-emerald-200 rounded-2xl sm:rounded-3xl p-5 sm:p-8 shadow-xl shadow-emerald-500/5 text-center relative overflow-hidden">
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-50 rounded-full blur-2xl pointer-events-none"></div>
 
           <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-inner">
@@ -118,10 +118,10 @@ export const MembershipStatusPage: React.FC<MembershipStatusPageProps> = ({ onNa
   // 2. PENDING STATE (In `membership_requests` with status = 'pending')
   if (membershipRequest && membershipRequest.status === 'pending') {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-amber-200 rounded-3xl p-8 shadow-xl shadow-amber-500/5 text-center relative overflow-hidden">
-          <div className="w-20 h-20 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-inner">
-            <Clock className="w-10 h-10 animate-pulse" />
+      <div className="max-w-2xl mx-auto px-3 sm:px-6 py-6 sm:py-12">
+        <div className="bg-white border border-amber-200 rounded-2xl sm:rounded-3xl p-5 sm:p-8 shadow-xl shadow-amber-500/5 text-center relative overflow-hidden">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-inner">
+            <Clock className="w-8 h-8 sm:w-10 sm:h-10 animate-pulse" />
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-100 text-amber-800 text-xs font-black uppercase tracking-wider rounded-full mb-4">
@@ -129,18 +129,18 @@ export const MembershipStatusPage: React.FC<MembershipStatusPageProps> = ({ onNa
             <span>Status: Pending Review</span>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight mb-3">
+          <h1 className="text-xl sm:text-3xl font-black text-gray-900 tracking-tight mb-3">
             Membership Application Under Review
           </h1>
 
-          <p className="text-gray-600 text-sm sm:text-base max-w-md mx-auto mb-8">
+          <p className="text-gray-600 text-sm sm:text-base max-w-md mx-auto mb-6 sm:mb-8">
             Your application has been submitted and is currently waiting for administrator review and approval. You will receive an email confirmation once processed.
           </p>
 
-          <div className="bg-gray-50 border border-gray-100 rounded-2xl p-5 mb-8 text-left max-w-md mx-auto space-y-3">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-bold text-gray-500">Applicant:</span>
-              <span className="font-black text-gray-900">{profile?.full_name || user.email}</span>
+          <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 sm:p-5 mb-6 sm:mb-8 text-left max-w-md mx-auto space-y-3">
+            <div className="flex justify-between items-center gap-2 text-xs">
+              <span className="font-bold text-gray-500 flex-shrink-0">Applicant:</span>
+              <span className="font-black text-gray-900 truncate">{profile?.full_name || user.email}</span>
             </div>
             <div className="flex justify-between items-center text-xs">
               <span className="font-bold text-gray-500">Submitted On:</span>
@@ -158,17 +158,17 @@ export const MembershipStatusPage: React.FC<MembershipStatusPageProps> = ({ onNa
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
             <button
               onClick={() => refreshAuth()}
-              className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-2xl font-black uppercase text-xs tracking-widest transition-all flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-2xl font-black uppercase text-xs tracking-widest transition-all flex items-center justify-center gap-2"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Check for Updates</span>
             </button>
             <button
               onClick={() => onNavigate('dashboard')}
-              className="px-6 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-2xl font-black uppercase text-xs tracking-widest transition-all shadow-md shadow-orange-200"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-2xl font-black uppercase text-xs tracking-widest transition-all shadow-md shadow-orange-200"
             >
               Go to Dashboard
             </button>

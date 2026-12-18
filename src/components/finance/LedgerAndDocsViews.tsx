@@ -277,7 +277,7 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
                   </div>
 
                   {expanded && (
-                    <div className="border-t border-slate-200 bg-slate-50 p-4">
+                    <div className="border-t border-slate-200 bg-slate-50 p-3 sm:p-4 overflow-x-auto">
                       <table className="min-w-full text-left text-xs bg-white rounded-lg border border-slate-200 overflow-hidden">
                         <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                           <tr>
@@ -356,8 +356,8 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
 
       {/* Reversal Modal */}
       {reverseTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 sm:p-6 shadow-xl border border-slate-200">
             <h3 className="text-lg font-bold text-slate-900">Reverse Posted Journal Entry</h3>
             <p className="mt-1 text-xs text-slate-600">
               Original entry <span className="font-mono font-semibold">{reverseTarget.entry_number}</span> will remain
@@ -375,18 +375,18 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReverseTarget(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
+                  className="rounded-lg border border-slate-300 px-4 py-2 min-h-[42px] text-xs font-semibold text-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={reversing}
-                  className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                  className="rounded-lg bg-amber-600 px-4 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-amber-700"
                 >
                   {reversing ? 'Posting Reversal...' : 'Confirm Reversal'}
                 </button>
@@ -398,8 +398,8 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
 
       {/* Manual Opening Balance / Adjustment Modal */}
       {showManualModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 sm:p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-lg font-bold text-slate-900">Post Opening Balance / Adjustment</h3>
               <button onClick={() => setShowManualModal(false)} className="text-slate-400 hover:text-slate-700">
@@ -407,7 +407,7 @@ export const FinancialLedgerView: React.FC<FinancialLedgerViewProps> = ({
               </button>
             </div>
             <form onSubmit={handlePostManual} className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Entry Type</label>
                   <select
@@ -736,28 +736,32 @@ export const BillsAndReceiptsView: React.FC<BillsAndReceiptsViewProps> = ({
 
       {/* Signed Preview Modal */}
       {previewDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">{previewDoc.att.file_name}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4">
+          <div className="flex h-[88vh] w-full max-w-4xl flex-col rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">{previewDoc.att.file_name}</h3>
                 <p className="text-[11px] text-slate-500">Time-limited authenticated signed preview (300s)</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                 <a
                   href={previewDoc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 min-h-[38px] inline-flex items-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Open / Download
                 </a>
-                <button onClick={() => setPreviewDoc(null)} className="text-slate-400 hover:text-slate-700">
+                <button
+                  onClick={() => setPreviewDoc(null)}
+                  className="p-2 text-slate-400 hover:text-slate-700"
+                  aria-label="Close document preview"
+                >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 bg-slate-100 p-4 overflow-auto flex items-center justify-center">
+            <div className="flex-1 bg-slate-100 p-2 sm:p-4 overflow-auto flex items-center justify-center">
               {previewDoc.att.mime_type === 'application/pdf' ? (
                 <iframe
                   title={previewDoc.att.file_name}
@@ -778,8 +782,8 @@ export const BillsAndReceiptsView: React.FC<BillsAndReceiptsViewProps> = ({
 
       {/* Upload Attachment Modal */}
       {showUpload && isStaff && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 sm:p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-lg font-bold text-slate-900">Upload Bill / Supporting Proof</h3>
               <button onClick={() => setShowUpload(false)} className="text-slate-400 hover:text-slate-700">

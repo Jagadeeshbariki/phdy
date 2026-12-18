@@ -89,15 +89,15 @@ const Footer: React.FC<FooterProps> = ({ onNavClick, loggedInUser, onOpenSupabas
   }
 
   return (
-    <footer className="bg-[#ffa600d2] text-gray-900 py-12 px-4 border-t border-orange-400">
+    <footer className="bg-[#ffa600d2] text-gray-900 pt-10 pb-24 lg:py-12 px-4 border-t border-orange-400">
       <div className="max-w-7xl mx-auto">
         {FOOTER_DATA.map((data, index) => (
-          <div key={index} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12">
+          <div key={index} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10 lg:gap-12">
             
             {/* Site Map Section */}
             <div>
-              <h2 className="text-xl font-bold text-white mb-6 underline decoration-gray-900 underline-offset-8">Site Map</h2>
-              <ul className="space-y-3">
+              <h2 className="text-lg sm:text-xl font-bold text-white mb-4 sm:mb-6 underline decoration-gray-900 underline-offset-8">Site Map</h2>
+              <ul className="space-y-1.5 sm:space-y-2.5">
                 {siteMap.map((tab) => (
                   <li key={tab.id}>
                     <button 
@@ -105,7 +105,7 @@ const Footer: React.FC<FooterProps> = ({ onNavClick, loggedInUser, onOpenSupabas
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                         onNavClick(tab.id);
                       }}
-                      className="hover:text-white hover:translate-x-1 transition-all font-semibold text-gray-800"
+                      className="min-h-[38px] py-1 text-left hover:text-white hover:translate-x-1 transition-all font-semibold text-sm sm:text-base text-gray-800"
                     >
                       {tab.label}
                     </button>

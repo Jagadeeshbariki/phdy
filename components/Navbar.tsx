@@ -101,22 +101,22 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
   };
 
   return (
-    <nav className={`fixed w-full z-50 transition-all duration-300 ${isScrolled || isMenuOpen ? 'bg-white shadow-md py-3' : 'bg-white/95 backdrop-blur-md py-4'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center">
+    <nav className={`fixed w-full z-50 transition-all duration-300 pt-safe ${isScrolled || isMenuOpen ? 'bg-white shadow-md py-2 lg:py-3' : 'bg-white/95 backdrop-blur-md py-2 lg:py-4'}`}>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex justify-between items-center h-[36px] lg:h-auto">
         
         {/* Brand Logo */}
         <div 
-          className="flex items-center space-x-3 cursor-pointer group" 
+          className="flex items-center space-x-2.5 cursor-pointer group min-h-[44px]" 
           onClick={() => handleMobileNavClick('home' as Page)}
         >
-          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg border border-orange-50 overflow-hidden transition-transform group-hover:scale-105">
+          <div className="w-8 h-8 lg:w-10 lg:h-10 bg-white rounded-xl flex items-center justify-center shadow-md border border-orange-50 overflow-hidden transition-transform group-hover:scale-105">
             <img 
               src="https://res.cloudinary.com/dbohmpxko/image/upload/v1729417549/LogoWithoutBG_qzoqus.png" 
               alt="PHDY Logo" 
-              className="w-8 h-8 object-contain"
+              className="w-6 h-6 lg:w-8 lg:h-8 object-contain"
             />
           </div>
-          <span className="text-2xl font-black text-orange-600 tracking-tighter">PHDY</span>
+          <span className="text-xl lg:text-2xl font-black text-orange-600 tracking-tighter">PHDY</span>
         </div>
         
         {/* Desktop Navigation Links */}
@@ -193,11 +193,46 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
           )}
         </div>
 
-        {/* Tablet / Mobile Menu Button */}
-        <div className="lg:hidden">
+        {/* Mobile Quick Actions + Menu Button */}
+        <div className="lg:hidden flex items-center gap-1.5">
+          {user ? (
+            <button
+              onClick={() => handleMobileNavClick('profile')}
+              className={`flex items-center gap-1.5 px-2.5 min-h-[38px] rounded-xl border text-xs font-bold transition-colors ${
+                currentPage === 'profile'
+                  ? 'bg-orange-600 border-orange-600 text-white'
+                  : 'bg-orange-50/80 border-orange-200 text-orange-950'
+              }`}
+              aria-label="Open My Account"
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName || 'Account'}
+                  className="w-6 h-6 rounded-full object-cover border border-white flex-shrink-0"
+                />
+              ) : (
+                <div className="w-6 h-6 rounded-full bg-orange-500 text-white text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                  {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
+                </div>
+              )}
+              <span className="max-w-[78px] truncate text-[11px] font-bold">
+                {displayName || 'Account'}
+              </span>
+            </button>
+          ) : (
+            <button
+              onClick={() => handleMobileNavClick('login' as Page)}
+              className="px-3 min-h-[38px] bg-orange-600 text-white rounded-xl font-black text-[11px] uppercase tracking-wider"
+            >
+              Sign In
+            </button>
+          )}
+
           <button 
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="text-gray-700 p-2 hover:bg-gray-100 rounded-lg transition-colors outline-none"
+            aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+            className="text-gray-700 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-gray-100 rounded-xl transition-colors outline-none"
           >
             {isMenuOpen ? (
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -214,29 +249,30 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
 
       {/* Mobile Menu Content */}
       {isMenuOpen && (
-        <div className="lg:hidden bg-white border-t border-gray-50 animate-fadeIn shadow-xl">
-          <div className="px-4 py-6 space-y-2">
+        <div className="lg:hidden bg-white border-t border-gray-100 animate-fadeIn shadow-2xl max-h-[calc(100vh-52px)] overflow-y-auto overscroll-contain">
+          <div className="px-4 py-4 pb-24 space-y-1.5">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleMobileNavClick(item.id as Page)}
-                className={`w-full text-left px-5 py-3 rounded-2xl font-bold text-xs transition-all ${
+                className={`w-full text-left px-4 min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-between transition-all ${
                   currentPage === item.id 
                   ? 'text-orange-700 bg-orange-50 shadow-sm' 
-                  : 'text-gray-600 hover:text-orange-600 hover:bg-orange-50'
+                  : 'text-gray-700 hover:text-orange-600 hover:bg-orange-50'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {currentPage === item.id && <span className="w-2 h-2 rounded-full bg-orange-600" />}
               </button>
             ))}
 
-            <div className="pt-4 border-t border-gray-100 mt-4 space-y-3">
+            <div className="pt-3 border-t border-gray-100 mt-3 space-y-2.5">
               <PWAInstallButton isMobileNav />
               {user ? (
                 <div className="space-y-2">
                   <button
                     onClick={() => handleMobileNavClick('profile')}
-                    className={`w-full px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between border ${
+                    className={`w-full px-4 py-3 min-h-[52px] rounded-xl text-xs font-bold flex items-center justify-between border ${
                       currentPage === 'profile'
                         ? 'bg-orange-50 border-orange-200 text-orange-900'
                         : 'bg-gray-50 border-gray-100 text-gray-800'
@@ -247,10 +283,10 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
                         <img
                           src={avatarUrl}
                           alt={displayName || 'Account'}
-                          className="w-8 h-8 rounded-full object-cover border border-orange-200 flex-shrink-0"
+                          className="w-9 h-9 rounded-full object-cover border border-orange-200 flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-8 h-8 rounded-full bg-orange-500 text-white text-xs font-black flex items-center justify-center flex-shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-orange-500 text-white text-xs font-black flex items-center justify-center flex-shrink-0">
                           {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
                         </div>
                       )}
@@ -270,7 +306,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
 
                   <button
                     onClick={handleSignOut}
-                    className="w-full py-3.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-colors"
+                    className="w-full min-h-[48px] bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
                     <span>Sign Out</span>
@@ -279,7 +315,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavClick, onLogout }) =>
               ) : (
                 <button
                   onClick={() => handleMobileNavClick('login' as Page)}
-                  className="w-full py-4 bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-xl shadow-orange-200"
+                  className="w-full min-h-[48px] bg-orange-600 text-white rounded-xl font-black uppercase tracking-widest text-xs shadow-lg shadow-orange-200"
                 >
                   Sign In / Register
                 </button>

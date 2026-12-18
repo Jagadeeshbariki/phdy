@@ -1703,20 +1703,20 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   };
 
   return (
-    <div className="animate-fadeIn py-16 px-4 bg-gray-50 min-h-screen">
+    <div className="animate-fadeIn py-6 sm:py-12 lg:py-16 px-3 sm:px-4 pb-24 lg:pb-16 bg-gray-50 min-h-screen">
       <CameraModal 
         isOpen={isCameraModalOpen} 
         onClose={() => setIsCameraModalOpen(false)} 
         onCapture={handleCameraCapture} 
       />
-      <div className="max-w-5xl mx-auto space-y-10">
-        <div className="flex flex-col md:flex-row justify-between items-center bg-white p-6 rounded-[32px] shadow-xl border border-orange-50 gap-4">
-          <div className="flex items-center space-x-4">
-             <div className="w-12 h-12 bg-orange-600 rounded-2xl flex items-center justify-center text-white shadow-lg">
-               <ShieldCheck className="h-6 w-6" />
+      <div className="max-w-5xl mx-auto space-y-6 sm:space-y-10">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-4 sm:p-6 rounded-2xl sm:rounded-[32px] shadow-xl border border-orange-50 gap-4">
+          <div className="flex items-center space-x-3 sm:space-x-4">
+             <div className="w-11 h-11 sm:w-12 sm:h-12 bg-orange-600 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0">
+               <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" />
              </div>
-             <div>
-               <h1 className="text-xl font-black text-gray-900 uppercase tracking-tight">
+             <div className="min-w-0">
+               <h1 className="text-lg sm:text-xl font-black text-gray-900 uppercase tracking-tight truncate">
                  Admin: {loggedInUser.email.split('@')[0]}
                </h1>
                <p className="text-[10px] font-black text-orange-600 uppercase tracking-[0.2em]">
@@ -1724,30 +1724,30 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                </p>
              </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <button onClick={() => setShowResetPopup(true)} className="px-6 py-3 bg-gray-100 hover:bg-orange-50 text-gray-600 hover:text-orange-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Change Password</button>
-            <button onClick={onLogout} className="px-6 py-3 bg-gray-100 hover:bg-red-50 text-gray-400 hover:text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Sign Out</button>
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <button onClick={() => setShowResetPopup(true)} className="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 sm:py-3 min-h-[42px] bg-gray-100 hover:bg-orange-50 text-gray-600 hover:text-orange-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap">Change Password</button>
+            <button onClick={onLogout} className="flex-1 sm:flex-initial px-4 sm:px-6 py-2.5 sm:py-3 min-h-[42px] bg-gray-100 hover:bg-red-50 text-gray-400 hover:text-red-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap">Sign Out</button>
           </div>
         </div>
 
-        <div className="flex justify-center space-x-4 overflow-x-auto pb-4">
-          <button onClick={() => setActiveTab('members')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'members' ? 'bg-orange-600 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Members</button>
-          <button onClick={() => setActiveTab('works')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'works' ? 'bg-orange-600 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Our Works</button>
-          <button onClick={() => setActiveTab('accounting')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'accounting' ? 'bg-gray-900 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Accounting</button>
-          <button onClick={() => setActiveTab('joinRequests')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'joinRequests' ? 'bg-blue-600 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Join Requests</button>
-          <button onClick={() => setActiveTab('users')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'users' ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Manage Users</button>
-          <button onClick={() => setActiveTab('gis')} className={`px-8 py-3 rounded-xl font-black uppercase tracking-widest text-sm transition-all whitespace-nowrap ${activeTab === 'gis' ? 'bg-emerald-600 text-white shadow-lg' : 'bg-white text-gray-400 hover:text-gray-700'}`}>Village Map GIS</button>
+        <div className="flex justify-start md:justify-center gap-2 overflow-x-auto no-scrollbar pb-2 px-0.5">
+          <button onClick={() => setActiveTab('members')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'members' ? 'bg-orange-600 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Members</button>
+          <button onClick={() => setActiveTab('works')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'works' ? 'bg-orange-600 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Our Works</button>
+          <button onClick={() => setActiveTab('accounting')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'accounting' ? 'bg-gray-900 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Accounting</button>
+          <button onClick={() => setActiveTab('joinRequests')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'joinRequests' ? 'bg-blue-600 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Join Requests</button>
+          <button onClick={() => setActiveTab('users')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'users' ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Manage Users</button>
+          <button onClick={() => setActiveTab('gis')} className={`px-4 sm:px-6 py-2.5 sm:py-3 min-h-[44px] rounded-xl font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm transition-all whitespace-nowrap shrink-0 ${activeTab === 'gis' ? 'bg-emerald-600 text-white shadow-lg' : 'bg-white text-gray-500 hover:text-gray-800 border border-gray-100'}`}>Village Map GIS</button>
         </div>
 
         <div className="transition-all duration-500">
           {activeTab === 'gis' && (
-            <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-emerald-50 max-w-4xl mx-auto animate-fadeIn space-y-8">
-              <div className="flex items-center gap-4 border-b border-gray-100 pb-6">
-                <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center font-black text-xl">
+            <div className="bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-emerald-50 max-w-4xl mx-auto animate-fadeIn space-y-6 sm:space-y-8">
+              <div className="flex items-start sm:items-center gap-3 sm:gap-4 border-b border-gray-100 pb-4 sm:pb-6">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center font-black text-lg sm:text-xl shrink-0">
                   GIS
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-gray-900 tracking-tight">Village Map GeoJSON Upload</h2>
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">Village Map GeoJSON Upload</h2>
                   <p className="text-xs text-gray-500 mt-1">Upload GeoJSON files for points (landmarks), polygons (boundaries), and lines (roads/canals) to update the village map interactively.</p>
                 </div>
               </div>
@@ -1758,7 +1758,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
                 {/* Points Upload */}
                 <div className="bg-gray-50 rounded-3xl p-6 border border-gray-200 flex flex-col justify-between">
                   <div>
@@ -1811,10 +1811,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           )}
 
           {activeTab === 'members' && (
-            <div className="space-y-8 animate-fadeIn">
+            <div className="space-y-6 sm:space-y-8 animate-fadeIn">
               {/* Registered Members Table */}
-              <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-100">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+              <div className="bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-gray-100">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 sm:mb-8">
                   <div>
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
@@ -1822,18 +1822,103 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         Registered Members ({spreadsheetMembers.length} Members)
                       </span>
                     </div>
-                    <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight">Official PHDY Members</h2>
+                    <h2 className="text-xl sm:text-2xl font-black text-gray-800 uppercase tracking-tight">Official PHDY Members</h2>
                     <p className="text-xs text-gray-500 mt-1">
                       Showing officially approved members who registered through the <strong>PHDY Membership Registration Form</strong>.
                     </p>
                   </div>
-                  <button onClick={() => fetchSpreadsheetMembers(true)} className="px-5 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border border-orange-100">
+                  <button onClick={() => fetchSpreadsheetMembers(true)} className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 border border-orange-100">
                     <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                     <span>Sync Members</span>
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* Mobile Cards (<md) */}
+                <div className="md:hidden space-y-3">
+                  {spreadsheetMembers.map((m, idx) => {
+                    const rowKey = String(m.supabaseId || m.userId || m["Id.No"] || idx);
+                    const hasPhoto = Boolean(m.ImageURL) && !failedMemberImages[rowKey];
+                    const initials = String(m.Name || 'M')
+                      .trim()
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p: string) => p[0].toUpperCase())
+                      .join('') || 'M';
+                    return (
+                      <div key={rowKey} className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {hasPhoto ? (
+                              <img
+                                src={m.ImageURL}
+                                alt={m.Name}
+                                className="w-12 h-12 object-cover rounded-2xl border border-gray-200 shadow-sm flex-shrink-0"
+                                onError={() => setFailedMemberImages(prev => ({ ...prev, [rowKey]: true }))}
+                              />
+                            ) : (
+                              <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-700 font-black text-sm flex items-center justify-center border border-orange-200 shadow-sm flex-shrink-0">
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-bold text-gray-900 text-sm truncate">{m.Name}</p>
+                              <span className="inline-block text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
+                                #{m["Id.No"] || 'MEMBER'}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Approved
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-600 space-y-1">
+                          <div><span className="font-bold text-gray-800">{formatMemberRole(m.Role)}</span> · {m.Qualification || '—'}</div>
+                          {m.Email && <div className="text-gray-500 break-all">{m.Email}</div>}
+                          <div>Phone: <span className="font-semibold text-gray-800">{m.Phone || '—'}</span></div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-200">
+                          <button
+                            onClick={() => setSelectedMemberForCard(m)}
+                            className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded-xl text-[10px] font-black uppercase tracking-wider border border-orange-100"
+                          >
+                            <Award className="w-3.5 h-3.5" />
+                            <span>ID Card</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setUpdatingMemberTarget({
+                                id: m.supabaseId,
+                                userId: m.userId,
+                                email: m.Email || m.email,
+                                name: m.Name,
+                              });
+                              setIsCameraModalOpen(true);
+                            }}
+                            className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-wider border border-blue-100"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>Photo</span>
+                          </button>
+                          <button
+                            onClick={() => handleDelete(m)}
+                            className="min-h-[40px] px-3 py-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-xl font-bold text-xs uppercase"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {spreadsheetMembers.length === 0 && (
+                    <div className="py-10 text-center text-gray-400 text-sm">
+                      No registration-form members currently found. Approved join requests will appear here automatically.
+                    </div>
+                  )}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left">
                     <thead className="border-b border-gray-100">
                       <tr className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
@@ -1947,32 +2032,32 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           )}
 
           {activeTab === 'works' && (
-            <div className="space-y-12 animate-fadeIn">
-              <div className="max-w-3xl mx-auto bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-orange-50">
-                <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight mb-8">Add New Work Record</h2>
-                <form onSubmit={handleWorksSubmit} className="space-y-6">
-                  <input required type="text" placeholder="Work Heading" className="w-full px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.title} onChange={(e)=>setWorksFormData({...worksFormData, title: e.target.value})} />
-                  <input required type="date" className="w-full px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.date} onChange={(e)=>setWorksFormData({...worksFormData, date: e.target.value})} />
-                  <textarea required placeholder="Work Description" className="w-full px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none h-32" value={worksFormData.description} onChange={(e)=>setWorksFormData({...worksFormData, description: e.target.value})} />
-                  <input type="text" placeholder="YouTube Video ID (e.g. dQw4w9WgXcQ)" className="w-full px-6 py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.youtubeLink} onChange={(e)=>setWorksFormData({...worksFormData, youtubeLink: e.target.value})} />
+            <div className="space-y-8 sm:space-y-12 animate-fadeIn">
+              <div className="max-w-3xl mx-auto bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-orange-50">
+                <h2 className="text-xl sm:text-2xl font-black text-gray-800 uppercase tracking-tight mb-6 sm:mb-8">Add New Work Record</h2>
+                <form onSubmit={handleWorksSubmit} className="space-y-4 sm:space-y-6">
+                  <input required type="text" placeholder="Work Heading" className="w-full px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.title} onChange={(e)=>setWorksFormData({...worksFormData, title: e.target.value})} />
+                  <input required type="date" className="w-full px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.date} onChange={(e)=>setWorksFormData({...worksFormData, date: e.target.value})} />
+                  <textarea required placeholder="Work Description" className="w-full px-4 sm:px-6 py-3.5 sm:py-4 rounded-2xl bg-gray-50 border border-gray-100 outline-none h-32" value={worksFormData.description} onChange={(e)=>setWorksFormData({...worksFormData, description: e.target.value})} />
+                  <input type="text" placeholder="YouTube Video ID (e.g. dQw4w9WgXcQ)" className="w-full px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50 border border-gray-100 outline-none" value={worksFormData.youtubeLink} onChange={(e)=>setWorksFormData({...worksFormData, youtubeLink: e.target.value})} />
                   
-                  <div className="space-y-4">
+                  <div className="space-y-3 sm:space-y-4">
                     <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Photos (Multiple)</label>
                     <input type="file" multiple accept="image/*" className="hidden" ref={workPhotosRef} onChange={(e) => setWorkPhotos(Array.from(e.target.files || []))} />
-                    <button type="button" onClick={() => workPhotosRef.current?.click()} className="w-full py-4 border-2 border-dashed border-gray-200 rounded-2xl text-gray-400 font-bold uppercase text-xs">
+                    <button type="button" onClick={() => workPhotosRef.current?.click()} className="w-full py-4 min-h-[48px] border-2 border-dashed border-gray-200 rounded-2xl text-gray-400 font-bold uppercase text-xs">
                       {workPhotos.length > 0 ? `${workPhotos.length} Photos Selected` : 'Select Photos'}
                     </button>
                   </div>
 
-                  <div className="space-y-4">
+                  <div className="space-y-3 sm:space-y-4">
                     <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Documents (PDF, etc.)</label>
                     <input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" className="hidden" ref={workDocsRef} onChange={(e) => setWorkDocs(Array.from(e.target.files || []))} />
-                    <button type="button" onClick={() => workDocsRef.current?.click()} className="w-full py-4 border-2 border-dashed border-gray-200 rounded-2xl text-gray-400 font-bold uppercase text-xs">
+                    <button type="button" onClick={() => workDocsRef.current?.click()} className="w-full py-4 min-h-[48px] border-2 border-dashed border-gray-200 rounded-2xl text-gray-400 font-bold uppercase text-xs">
                       {workDocs.length > 0 ? `${workDocs.length} Documents Selected` : 'Select Documents'}
                     </button>
                   </div>
 
-                  <button type="submit" disabled={status === 'uploading' || status === 'submitting'} className="w-full py-5 bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-orange-200 transition-all active:scale-95 disabled:opacity-50">
+                  <button type="submit" disabled={status === 'uploading' || status === 'submitting'} className="w-full py-4 sm:py-5 min-h-[48px] bg-orange-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-orange-200 transition-all active:scale-95 disabled:opacity-50">
                     {status === 'uploading' ? 'Uploading Files...' : status === 'submitting' ? 'Saving Record...' : 'Publish Work Record'}
                   </button>
                   
@@ -1982,10 +2067,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
               </div>
 
               {/* Works Table */}
-              <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-100">
-                <div className="flex justify-between items-center mb-8">
-                  <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight">Recent Work Records</h2>
-                  <button onClick={fetchSpreadsheetWorks} className="text-orange-600 font-bold">Sync Data</button>
+              <div className="bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-gray-100">
+                <div className="flex justify-between items-center gap-3 mb-6 sm:mb-8">
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-800 uppercase tracking-tight">Recent Work Records</h2>
+                  <button onClick={fetchSpreadsheetWorks} className="text-orange-600 font-bold text-xs sm:text-sm min-h-[38px]">Sync Data</button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
@@ -2069,19 +2154,19 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
           )}
 
           {activeTab === 'accounting' && (
-            <div className="space-y-12 animate-fadeIn">
-              <div className="max-w-3xl mx-auto bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-900">
-                <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight mb-8">Village Financial Entry</h2>
-                <form onSubmit={handleAccountingSubmit} className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <select className="px-6 py-4 rounded-2xl bg-gray-50 font-bold" value={accountingFormData.FinancialYear} onChange={(e)=>setAccountingFormData({...accountingFormData, FinancialYear: e.target.value})}>
+            <div className="space-y-8 sm:space-y-12 animate-fadeIn">
+              <div className="max-w-3xl mx-auto bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-gray-900">
+                <h2 className="text-xl sm:text-2xl font-black text-gray-800 uppercase tracking-tight mb-6 sm:mb-8">Village Financial Entry</h2>
+                <form onSubmit={handleAccountingSubmit} className="space-y-4 sm:space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                    <select className="px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50 font-bold" value={accountingFormData.FinancialYear} onChange={(e)=>setAccountingFormData({...accountingFormData, FinancialYear: e.target.value})}>
                       {getFinancialYearsList().map(y => (
                         <option key={y} value={y}>{y} FY</option>
                       ))}
                     </select>
-                    <select className="px-6 py-4 rounded-2xl bg-gray-50" value={accountingFormData.Month} onChange={(e)=>setAccountingFormData({...accountingFormData, Month: e.target.value})}>{['January','February','March','April','May','June','July','August','September','October','November','December'].map(m=><option key={m}>{m}</option>)}</select>
+                    <select className="px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50" value={accountingFormData.Month} onChange={(e)=>setAccountingFormData({...accountingFormData, Month: e.target.value})}>{['January','February','March','April','May','June','July','August','September','October','November','December'].map(m=><option key={m}>{m}</option>)}</select>
                   </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     {['Income', 'Expenditure', 'No Income', 'No Expenditure'].map(t => (
                       <button 
                         type="button" 
@@ -2094,7 +2179,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             BillLink: (t === 'No Income' || t === 'No Expenditure') ? '#' : (accountingFormData.BillLink === '#' ? '' : accountingFormData.BillLink)
                           });
                         }} 
-                        className={`py-3 px-2 rounded-2xl border-2 font-black text-xs uppercase text-center transition-all ${
+                        className={`py-3 min-h-[44px] px-2 rounded-2xl border-2 font-black text-xs uppercase text-center transition-all ${
                           accountingFormData.Type === t 
                             ? t.startsWith('No') 
                               ? 'bg-amber-600 text-white border-amber-600' 
@@ -2117,7 +2202,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                     required={!(accountingFormData.Type === 'No Income' || accountingFormData.Type === 'No Expenditure')} 
                     type="text" 
                     placeholder={(accountingFormData.Type === 'No Income' || accountingFormData.Type === 'No Expenditure') ? "Custom Description / Note (Optional)" : "Description"} 
-                    className="w-full px-6 py-4 rounded-2xl bg-gray-50" 
+                    className="w-full px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50" 
                     value={accountingFormData.Description} 
                     onChange={(e)=>setAccountingFormData({...accountingFormData, Description: e.target.value})} 
                   />
@@ -2126,12 +2211,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                     required={!(accountingFormData.Type === 'No Income' || accountingFormData.Type === 'No Expenditure')} 
                     type={(accountingFormData.Type === 'No Income' || accountingFormData.Type === 'No Expenditure') ? "text" : "url"} 
                     placeholder={(accountingFormData.Type === 'No Income' || accountingFormData.Type === 'No Expenditure') ? "Official Link (Optional, defaults to 'none')" : "Official Link (Bill/Receipt URL)"} 
-                    className="w-full px-6 py-4 rounded-2xl bg-gray-50" 
+                    className="w-full px-4 sm:px-6 py-3.5 sm:py-4 min-h-[44px] rounded-2xl bg-gray-50" 
                     value={accountingFormData.BillLink === '#' ? '' : accountingFormData.BillLink} 
                     onChange={(e)=>setAccountingFormData({...accountingFormData, BillLink: e.target.value || '#'})} 
                   />
                   
-                  <button type="submit" disabled={status === 'submitting'} className="w-full py-5 bg-gray-900 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all disabled:opacity-50">
+                  <button type="submit" disabled={status === 'submitting'} className="w-full py-4 sm:py-5 min-h-[48px] bg-gray-900 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all disabled:opacity-50">
                     {status === 'submitting' 
                       ? 'Submitting...' 
                       : (accountingFormData.Type.startsWith('No') ? `Confirm ${accountingFormData.Type} Status` : "Log Financial Record")
@@ -2141,10 +2226,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
               </div>
 
               {/* Accounting Table */}
-              <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-100">
-                <div className="flex justify-between items-center mb-8">
-                  <h2 className="text-2xl font-black text-gray-800 uppercase tracking-tight">Recent Financial Entries</h2>
-                  <button onClick={fetchSpreadsheetAccounting} className="text-orange-600 font-bold">Sync Data</button>
+              <div className="bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-gray-100">
+                <div className="flex justify-between items-center gap-3 mb-6 sm:mb-8">
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-800 uppercase tracking-tight">Recent Financial Entries</h2>
+                  <button onClick={fetchSpreadsheetAccounting} className="text-orange-600 font-bold text-xs sm:text-sm min-h-[38px]">Sync Data</button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
@@ -2196,22 +2281,22 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
               </div>
 
               {/* Direct Database Accounting Architecture Card */}
-              <div className="bg-slate-900 text-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-slate-800">
+              <div className="bg-slate-900 text-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-slate-800">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                   <div>
                     <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 rounded-full text-xs font-black uppercase tracking-wider mb-2">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Direct Database Accounting &bull; No Google Sheet Dependency</span>
                     </div>
-                    <h3 className="text-xl font-black uppercase tracking-wider text-orange-400">Village Accounting &amp; Vouchers (2026-27)</h3>
-                    <p className="text-sm text-gray-400 mt-1">
+                    <h3 className="text-lg sm:text-xl font-black uppercase tracking-wider text-orange-400">Village Accounting &amp; Vouchers (2026-27)</h3>
+                    <p className="text-xs sm:text-sm text-gray-400 mt-1">
                       All monthly income and expenditure vouchers are stored directly in your Supabase table <code className="text-white bg-slate-800 px-1.5 py-0.5 rounded">village_panchayat_accounting</code> with instant cloud sync.
                     </p>
                   </div>
                   <button
                     onClick={fetchSpreadsheetAccounting}
                     disabled={isRefreshing}
-                    className="px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg flex items-center gap-2 whitespace-nowrap self-start sm:self-auto"
+                    className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] bg-orange-600 hover:bg-orange-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-auto"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                     <span>Sync Vouchers</span>
@@ -2257,12 +2342,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
             });
 
             return (
-              <div className="space-y-8 animate-fadeIn">
-                <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-gray-100">
+              <div className="space-y-6 sm:space-y-8 animate-fadeIn">
+                <div className="bg-white rounded-2xl sm:rounded-[36px] p-4 sm:p-8 md:p-12 shadow-2xl border border-gray-100">
                   {/* Header & Controls */}
-                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sm:gap-6 mb-6 sm:mb-8">
                     <div>
-                      <div className="flex items-center gap-3 mb-2">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
                         <span className="text-[10px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100">
                           Database: membership_requests
                         </span>
@@ -2270,7 +2355,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                           {inProgressCount} In Progress
                         </span>
                       </div>
-                      <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">
+                      <h2 className="text-xl sm:text-2xl font-black text-gray-900 uppercase tracking-tight">
                         Membership Join Requests
                       </h2>
                       <p className="text-xs text-gray-500 mt-1">
@@ -2278,12 +2363,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex flex-wrap items-center bg-gray-100 p-1.5 rounded-2xl gap-1">
+                    <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                      <div className="flex items-center bg-gray-100 p-1.5 rounded-2xl gap-1 overflow-x-auto no-scrollbar w-full sm:w-auto">
                         <button
                           type="button"
                           onClick={() => setJoinRequestFilter('in_progress')}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                          className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                             joinRequestFilter === 'in_progress'
                               ? 'bg-amber-500 text-white shadow-sm'
                               : 'text-gray-600 hover:bg-gray-200'
@@ -2295,7 +2380,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         <button
                           type="button"
                           onClick={() => setJoinRequestFilter('approved')}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                          className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                             joinRequestFilter === 'approved'
                               ? 'bg-emerald-600 text-white shadow-sm'
                               : 'text-gray-600 hover:bg-gray-200'
@@ -2307,7 +2392,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         <button
                           type="button"
                           onClick={() => setJoinRequestFilter('rejected')}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+                          className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                             joinRequestFilter === 'rejected'
                               ? 'bg-rose-600 text-white shadow-sm'
                               : 'text-gray-600 hover:bg-gray-200'
@@ -2319,7 +2404,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         <button
                           type="button"
                           onClick={() => setJoinRequestFilter('all')}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                          className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                             joinRequestFilter === 'all'
                               ? 'bg-slate-800 text-white shadow-sm'
                               : 'text-gray-600 hover:bg-gray-200'
@@ -2332,7 +2417,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       <button 
                         onClick={fetchSpreadsheetJoinRequests} 
                         disabled={isRefreshing}
-                        className="px-5 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border border-blue-100 disabled:opacity-50"
+                        className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 border border-blue-100 disabled:opacity-50"
                       >
                         <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                         <span>{isRefreshing ? 'Syncing...' : 'Sync Requests'}</span>
@@ -2341,27 +2426,139 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                   </div>
 
                   {/* Summary Metric Badges */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-                    <div className="bg-gray-50 border border-gray-100 p-4 rounded-2xl">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
+                    <div className="bg-gray-50 border border-gray-100 p-3.5 sm:p-4 rounded-2xl">
                       <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Submissions</p>
                       <p className="text-xl font-black text-gray-900 mt-1">{spreadsheetJoinRequests.length}</p>
                     </div>
-                    <div className="bg-amber-50/60 border border-amber-100 p-4 rounded-2xl">
+                    <div className="bg-amber-50/60 border border-amber-100 p-3.5 sm:p-4 rounded-2xl">
                       <p className="text-[10px] font-black uppercase tracking-widest text-amber-700">In Progress</p>
                       <p className="text-xl font-black text-amber-700 mt-1">{inProgressCount}</p>
                     </div>
-                    <div className="bg-emerald-50/60 border border-emerald-100 p-4 rounded-2xl">
+                    <div className="bg-emerald-50/60 border border-emerald-100 p-3.5 sm:p-4 rounded-2xl">
                       <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Approved (In Members)</p>
                       <p className="text-xl font-black text-emerald-700 mt-1">{approvedCount}</p>
                     </div>
-                    <div className="bg-rose-50/60 border border-rose-100 p-4 rounded-2xl">
+                    <div className="bg-rose-50/60 border border-rose-100 p-3.5 sm:p-4 rounded-2xl">
                       <p className="text-[10px] font-black uppercase tracking-widest text-rose-700">Rejected</p>
                       <p className="text-xl font-black text-rose-700 mt-1">{rejectedCount}</p>
                     </div>
                   </div>
 
-                  {/* Requests Table */}
-                  <div className="overflow-x-auto">
+                  {/* Mobile Join Request Cards (<md) */}
+                  <div className="md:hidden space-y-3 mb-2">
+                    {visibleRequests.map((req, idx) => {
+                      const currentStatus = getNormalizedStatus(req.status);
+                      const isProcessing = processingRequest === req.fullName;
+                      return (
+                        <div key={idx} className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {req.photoUrl ? (
+                                <img
+                                  src={req.photoUrl}
+                                  alt={req.fullName}
+                                  className="w-12 h-12 object-cover rounded-2xl border border-gray-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-12 h-12 bg-orange-50 rounded-2xl flex items-center justify-center text-sm font-black text-orange-600 border border-orange-100 shrink-0">
+                                  {(req.fullName || 'A').charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-bold text-gray-900 text-sm truncate">{req.fullName}</p>
+                                {req.email ? (
+                                  <p className="text-xs text-blue-600 font-medium break-all">{req.email}</p>
+                                ) : (
+                                  <p className="text-xs text-amber-600 italic">No email</p>
+                                )}
+                              </div>
+                            </div>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                              currentStatus === 'Approved'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : currentStatus === 'Rejected'
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}>
+                              {currentStatus}
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-600 space-y-1">
+                            {req.phone && <div>Phone: <span className="font-semibold text-gray-800">{req.phone}</span></div>}
+                            {req.qualification && <div>Qualification: <span className="font-semibold text-gray-800">{req.qualification}</span></div>}
+                            {req.reason && <p className="text-gray-600 leading-relaxed">{req.reason}</p>}
+                          </div>
+                          <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
+                            {currentStatus === 'In Progress' && (
+                              <>
+                                <button
+                                  disabled={isProcessing}
+                                  onClick={() => handleApproveJoinRequest(req)}
+                                  className="flex-1 min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50 flex items-center justify-center gap-1.5"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>{isProcessing ? 'Saving...' : 'Approve'}</span>
+                                </button>
+                                <button
+                                  disabled={isProcessing}
+                                  onClick={() => handleRejectJoinRequest(req)}
+                                  className="flex-1 min-h-[42px] px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50 flex items-center justify-center gap-1.5"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Reject</span>
+                                </button>
+                              </>
+                            )}
+                            {currentStatus === 'Rejected' && (
+                              <>
+                                <button
+                                  disabled={isProcessing}
+                                  onClick={() => handleApproveJoinRequest(req)}
+                                  className="flex-1 min-h-[40px] px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black uppercase"
+                                >
+                                  Re-Approve
+                                </button>
+                                <button
+                                  disabled={isProcessing}
+                                  onClick={() => handleDeleteJoinRequest(req)}
+                                  className="min-h-[40px] px-3 py-2 bg-gray-100 text-gray-600 hover:text-red-600 rounded-xl text-xs font-bold uppercase"
+                                >
+                                  Remove
+                                </button>
+                              </>
+                            )}
+                            {currentStatus === 'Approved' && (
+                              <button
+                                onClick={() => {
+                                  setApprovedCredentials({
+                                    name: req.fullName || req.email?.split('@')[0] || 'Member',
+                                    email: req.email || '',
+                                    phone: req.phone || '',
+                                    role: 'PHDY Member',
+                                    password: ''
+                                  });
+                                }}
+                                className="w-full min-h-[40px] px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[10px] font-black uppercase tracking-wider"
+                              >
+                                ✉️ Send / Resend Email
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {visibleRequests.length === 0 && (
+                      <div className="py-10 text-center text-gray-400 text-xs">
+                        {joinRequestFilter === 'in_progress'
+                          ? 'No pending join requests in progress.'
+                          : 'No join requests found for this filter.'}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Requests Table (Desktop) */}
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left">
                       <thead className="border-b border-gray-100">
                         <tr className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
@@ -2609,9 +2806,9 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
             };
 
             return (
-              <div className="space-y-8 animate-fadeIn">
+              <div className="space-y-6 sm:space-y-8 animate-fadeIn">
                 {/* Header & Sync */}
-                <div className="bg-white rounded-[32px] p-6 md:p-8 shadow-xl border border-gray-100">
+                <div className="bg-white rounded-2xl sm:rounded-[32px] p-4 sm:p-6 md:p-8 shadow-xl border border-gray-100">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                     <div>
                       <div className="flex items-center gap-2">
@@ -2619,7 +2816,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                           Admin-Only Access
                         </span>
                       </div>
-                      <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight mt-1">
+                      <h2 className="text-xl sm:text-2xl font-black text-gray-900 uppercase tracking-tight mt-1">
                         Manage Users & Access Roles
                       </h2>
                       <p className="text-xs text-gray-500 font-medium mt-0.5">
@@ -2627,10 +2824,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                       <button 
                         onClick={() => setIsAddUserModalOpen(true)}
-                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 shadow-md shadow-indigo-200"
+                        className="flex-1 sm:flex-initial px-4 py-2.5 min-h-[42px] bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-200"
                       >
                         <UserPlus className="w-4 h-4" />
                         <span>Add User</span>
@@ -2639,7 +2836,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                       <button 
                         onClick={fetchSpreadsheetUsers} 
                         disabled={isRefreshing}
-                        className="px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 rounded-xl font-bold text-xs transition-all flex items-center gap-2 border border-indigo-200 shadow-sm"
+                        className="flex-1 sm:flex-initial px-4 py-2.5 min-h-[42px] bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 border border-indigo-200 shadow-sm"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                         <span>{isRefreshing ? 'Syncing...' : 'Sync Users'}</span>
@@ -2656,38 +2853,38 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
                   {/* Summary Metric Cards */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
-                    <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
+                    <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3.5 sm:p-4">
                       <div className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Total Users</div>
-                      <div className="text-2xl font-black text-gray-900 mt-1">{roleCount.total}</div>
+                      <div className="text-xl sm:text-2xl font-black text-gray-900 mt-1">{roleCount.total}</div>
                     </div>
-                    <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4">
+                    <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-3.5 sm:p-4">
                       <div className="text-[10px] font-black uppercase text-indigo-500 tracking-wider flex items-center gap-1">
                         <ShieldCheck className="w-3 h-3" /> Admins
                       </div>
-                      <div className="text-2xl font-black text-indigo-700 mt-1">{roleCount.admin}</div>
+                      <div className="text-xl sm:text-2xl font-black text-indigo-700 mt-1">{roleCount.admin}</div>
                     </div>
-                    <div className="bg-emerald-50/60 border border-emerald-100 rounded-2xl p-4">
+                    <div className="bg-emerald-50/60 border border-emerald-100 rounded-2xl p-3.5 sm:p-4">
                       <div className="text-[10px] font-black uppercase text-emerald-600 tracking-wider flex items-center gap-1">
                         <Coins className="w-3 h-3" /> Treasurers
                       </div>
-                      <div className="text-2xl font-black text-emerald-700 mt-1">{roleCount.treasurer}</div>
+                      <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-1">{roleCount.treasurer}</div>
                     </div>
-                    <div className="bg-orange-50/60 border border-orange-100 rounded-2xl p-4">
+                    <div className="bg-orange-50/60 border border-orange-100 rounded-2xl p-3.5 sm:p-4">
                       <div className="text-[10px] font-black uppercase text-orange-500 tracking-wider flex items-center gap-1">
                         <Users className="w-3 h-3" /> Members
                       </div>
-                      <div className="text-2xl font-black text-orange-700 mt-1">{roleCount.member}</div>
+                      <div className="text-xl sm:text-2xl font-black text-orange-700 mt-1">{roleCount.member}</div>
                     </div>
-                    <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 col-span-2 sm:col-span-1">
+                    <div className="bg-gray-50 border border-gray-100 rounded-2xl p-3.5 sm:p-4 col-span-2 sm:col-span-1">
                       <div className="text-[10px] font-black uppercase text-gray-400 tracking-wider flex items-center gap-1">
                         <UserCheck className="w-3 h-3" /> Normal Users
                       </div>
-                      <div className="text-2xl font-black text-gray-700 mt-1">{roleCount.user}</div>
+                      <div className="text-xl sm:text-2xl font-black text-gray-700 mt-1">{roleCount.user}</div>
                     </div>
                   </div>
 
                   {/* Role Permissions Guide */}
-                  <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/60 text-xs text-amber-900 mb-6">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50/60 border border-amber-200/60 text-xs text-amber-900 mb-6">
                     <div className="font-black uppercase tracking-wider text-[10px] text-amber-800 mb-1 flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
                       Role Privileges & Rules:
@@ -2714,12 +2911,12 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         placeholder="Search by user name or email..."
                         value={userSearchTerm}
                         onChange={(e) => setUserSearchTerm(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 placeholder-gray-400 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
+                        className="w-full pl-9 pr-4 py-2.5 min-h-[42px] bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 placeholder-gray-400 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-black uppercase text-gray-400 mr-1 flex items-center gap-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      <span className="text-[10px] font-black uppercase text-gray-400 mr-1 flex items-center gap-1 shrink-0">
                         <Filter className="w-3 h-3" /> Filter:
                       </span>
                       {[
@@ -2732,7 +2929,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         <button
                           key={f.id}
                           onClick={() => setUserRoleFilter(f.id as any)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                          className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                             userRoleFilter === f.id
                               ? 'bg-indigo-600 text-white shadow-sm'
                               : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -2746,7 +2943,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                 </div>
 
                 {/* Users Table */}
-                <div className="bg-white rounded-[32px] p-6 md:p-8 shadow-xl border border-gray-100 overflow-hidden">
+                <div className="bg-white rounded-2xl sm:rounded-[32px] p-4 sm:p-6 md:p-8 shadow-xl border border-gray-100 overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left">
                       <thead className="border-b border-gray-100">
@@ -2852,11 +3049,11 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
                 {/* Add User Modal */}
                 {isAddUserModalOpen && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 backdrop-blur-sm p-4 animate-fadeIn">
-                    <div className="bg-white rounded-[32px] p-6 md:p-8 max-w-md w-full shadow-2xl border border-gray-100">
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 backdrop-blur-sm p-3 sm:p-4 animate-fadeIn">
+                    <div className="bg-white rounded-2xl sm:rounded-[32px] p-5 sm:p-6 md:p-8 max-w-md w-full shadow-2xl border border-gray-100 max-h-[90vh] overflow-y-auto">
                       <div className="flex justify-between items-center mb-6">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                          <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shrink-0">
                             <UserPlus className="w-5 h-5" />
                           </div>
                           <div>
@@ -2866,7 +3063,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                         </div>
                         <button
                           onClick={() => setIsAddUserModalOpen(false)}
-                          className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-sm font-bold transition-all"
+                          className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-sm font-bold transition-all shrink-0"
                         >
                           ✕
                         </button>
@@ -2881,7 +3078,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             placeholder="e.g. Ramesh Kumar"
                             value={newUserData.name}
                             onChange={(e) => setNewUserData({ ...newUserData, name: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
+                            className="w-full px-4 py-2.5 min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
                           />
                         </div>
 
@@ -2893,7 +3090,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             placeholder="e.g. ramesh@example.com"
                             value={newUserData.email}
                             onChange={(e) => setNewUserData({ ...newUserData, email: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
+                            className="w-full px-4 py-2.5 min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all"
                           />
                         </div>
 
@@ -2902,7 +3099,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                           <select
                             value={newUserData.role}
                             onChange={(e) => setNewUserData({ ...newUserData, role: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all cursor-pointer"
+                            className="w-full px-4 py-2.5 min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-indigo-400 focus:bg-white transition-all cursor-pointer"
                           >
                             <option value="admin">👑 Admin (Full Access)</option>
                             <option value="treasurer">💰 Treasurer (Funds & Internal Access)</option>
@@ -2915,13 +3112,13 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                           <button
                             type="button"
                             onClick={() => setIsAddUserModalOpen(false)}
-                            className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
+                            className="flex-1 py-3 min-h-[44px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs uppercase tracking-wider transition-all"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-indigo-200 transition-all"
+                            className="flex-1 py-3 min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-indigo-200 transition-all"
                           >
                             Save User
                           </button>
@@ -2938,8 +3135,8 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       
       {/* Approved Member Confirmation Modal (No Password Displayed) */}
       {approvedCredentials && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-white rounded-[32px] p-6 md:p-8 max-w-md w-full shadow-2xl border border-gray-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 backdrop-blur-sm p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl sm:rounded-[32px] p-4 sm:p-6 md:p-8 max-w-md w-full shadow-2xl border border-gray-100 max-h-[90vh] overflow-y-auto">
             <div className="text-center mb-6">
               <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
                 <CheckCircle2 className="w-8 h-8" />
@@ -3038,16 +3235,16 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
       )}
 
       {showResetPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900 bg-opacity-50 p-4">
-          <div className="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 max-w-sm w-full shadow-2xl animate-fadeIn max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-black uppercase text-gray-900 mb-4">Update Password</h2>
             
             {resetPopupState === 'idle' && (
               <>
                 <p className="text-sm text-gray-500 mb-6">We will send a one-time password (OTP) to <b>{loggedInUser.email}</b> to verify it's you.</p>
-                <div className="flex space-x-3">
-                  <button onClick={() => setShowResetPopup(false)} className="flex-1 py-3 bg-gray-100 text-gray-600 rounded-xl font-bold uppercase text-xs">Cancel</button>
-                  <button onClick={handlePopupRequestOtp} className="flex-1 py-3 bg-orange-600 text-white rounded-xl font-bold uppercase text-xs">Send OTP</button>
+                <div className="flex gap-3">
+                  <button onClick={() => setShowResetPopup(false)} className="flex-1 py-3 min-h-[44px] bg-gray-100 text-gray-600 rounded-xl font-bold uppercase text-xs">Cancel</button>
+                  <button onClick={handlePopupRequestOtp} className="flex-1 py-3 min-h-[44px] bg-orange-600 text-white rounded-xl font-bold uppercase text-xs">Send OTP</button>
                 </div>
               </>
             )}
@@ -3062,7 +3259,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                   required 
                   placeholder="Enter 6-digit OTP" 
                   type="text"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none"
+                  className="w-full px-4 py-3 min-h-[44px] bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none"
                   value={resetData.otp}
                   onChange={e => setResetData({...resetData, otp: e.target.value})}
                 />
@@ -3070,14 +3267,14 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                   required 
                   placeholder="New Password" 
                   type="password"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none"
+                  className="w-full px-4 py-3 min-h-[44px] bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none"
                   value={resetData.newPassword}
                   onChange={e => setResetData({...resetData, newPassword: e.target.value})}
                 />
                 {resetError && <p className="text-xs text-red-600 font-bold">{resetError}</p>}
-                <div className="flex space-x-3 pt-2">
-                  <button type="button" onClick={() => {setShowResetPopup(false); setResetPopupState('idle');}} className="flex-1 py-3 bg-gray-100 text-gray-600 rounded-xl font-bold uppercase text-xs">Cancel</button>
-                  <button type="submit" disabled={resetPopupState === 'resetting'} className="flex-1 py-3 bg-orange-600 text-white rounded-xl font-bold uppercase text-xs disabled:opacity-50">
+                <div className="flex gap-3 pt-2">
+                  <button type="button" onClick={() => {setShowResetPopup(false); setResetPopupState('idle');}} className="flex-1 py-3 min-h-[44px] bg-gray-100 text-gray-600 rounded-xl font-bold uppercase text-xs">Cancel</button>
+                  <button type="submit" disabled={resetPopupState === 'resetting'} className="flex-1 py-3 min-h-[44px] bg-orange-600 text-white rounded-xl font-bold uppercase text-xs disabled:opacity-50">
                     {resetPopupState === 'resetting' ? 'Saving...' : 'Update'}
                   </button>
                 </div>
@@ -3096,10 +3293,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
 
       {/* Admin Member ID Card Modal */}
       {selectedMemberForCard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 backdrop-blur-sm p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl relative max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-black text-gray-950">Official Member ID Card</h3>
+              <h3 className="text-base sm:text-lg font-black text-gray-950">Official Member ID Card</h3>
               <button 
                 onClick={() => {
                   setSelectedMemberForCard(null);
@@ -3121,20 +3318,20 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
               <MemberIdCard data={getAdminCardData(selectedMemberForCard)} />
             </div>
 
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
               <button 
                 onClick={() => {
                   setSelectedMemberForCard(null);
                   setAdminCardDownloadError(null);
                 }}
-                className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
+                className="px-5 py-2.5 min-h-[44px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
               >
                 Close
               </button>
               <button 
                 onClick={handleDownloadAdminCard}
                 disabled={isDownloadingAdminCard}
-                className="px-6 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200 disabled:opacity-50"
+                className="px-6 py-2.5 min-h-[44px] bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-orange-200 disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
                 <span>{isDownloadingAdminCard ? 'Generating PNG...' : 'Download PNG'}</span>

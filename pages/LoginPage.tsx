@@ -278,18 +278,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ loggedInUser, onLoginSucce
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 bg-slate-50 py-12">
-      <div className="bg-white rounded-[40px] p-8 md:p-12 shadow-2xl border border-orange-50 w-full max-w-md animate-fadeIn">
+    <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 bg-slate-50 py-6 sm:py-12">
+      <div className="bg-white rounded-2xl sm:rounded-[36px] p-5 sm:p-8 md:p-12 shadow-2xl border border-orange-50 w-full max-w-md animate-fadeIn">
         {/* Header */}
-        <div className="text-center mb-6">
-          <div className="w-16 h-16 bg-orange-100 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-200">
+        <div className="text-center mb-5 sm:mb-6">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-orange-100 rounded-2xl flex items-center justify-center mx-auto mb-3 sm:mb-4 border border-orange-200">
             <img 
               src="https://res.cloudinary.com/dbohmpxko/image/upload/v1729417549/LogoWithoutBG_qzoqus.png" 
               alt="Logo" 
-              className="w-10 h-10 object-contain" 
+              className="w-9 h-9 sm:w-10 sm:h-10 object-contain" 
             />
           </div>
-          <h1 className="text-2xl md:text-3xl font-black text-gray-900 uppercase tracking-tight mb-1">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-gray-900 uppercase tracking-tight mb-1">
             {authMode === 'login' ? 'Portal Sign In' : 
              authMode === 'register' ? 'Register Account' :
              authMode === 'forgot' ? 'Reset Password' : 'Set New Password'}
@@ -301,11 +301,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ loggedInUser, onLoginSucce
 
         {/* Tab switch between Sign In and Register */}
         {(authMode === 'login' || authMode === 'register') && (
-          <div className="flex bg-gray-100 p-1.5 rounded-2xl mb-6">
+          <div className="flex bg-gray-100 p-1.5 rounded-2xl mb-5 sm:mb-6">
             <button
               type="button"
               onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccess(''); }}
-              className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
+              className={`flex-1 min-h-[42px] py-2 rounded-xl font-bold text-xs transition-all ${
                 authMode === 'login' 
                   ? 'bg-white text-orange-600 shadow-sm' 
                   : 'text-gray-500 hover:text-gray-900'
@@ -316,7 +316,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ loggedInUser, onLoginSucce
             <button
               type="button"
               onClick={() => { setAuthMode('register'); setAuthError(''); setAuthSuccess(''); }}
-              className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
+              className={`flex-1 min-h-[42px] py-2 rounded-xl font-bold text-xs transition-all ${
                 authMode === 'register' 
                   ? 'bg-white text-orange-600 shadow-sm' 
                   : 'text-gray-500 hover:text-gray-900'

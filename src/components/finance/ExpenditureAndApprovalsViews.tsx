@@ -157,7 +157,7 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
               }));
               setShowCreateModal(true);
             }}
-            className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New Expense Request</span>
@@ -165,21 +165,21 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
         )}
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div className="relative flex-1 min-w-[200px] w-full sm:w-auto">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search expense #, vendor, purpose, fund, category..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+            placeholder="Search expense #, vendor, purpose, fund..."
+            className="w-full pl-9 pr-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
         {isStaff && (
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+            className="w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
           >
             <option value="All">All Statuses</option>
             <option value="draft">Draft</option>
@@ -494,11 +494,11 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
                 <span>Publish to Member Transparency view once paid</span>
               </label>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-3.5 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[40px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
@@ -506,7 +506,7 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => handleCreateExpense(false)}
-                  className="px-3.5 py-2 bg-slate-800 text-white rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[40px] bg-slate-800 text-white rounded-lg font-semibold"
                 >
                   Save as Draft
                 </button>
@@ -514,7 +514,7 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => handleCreateExpense(true)}
-                  className="px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[40px] bg-orange-600 text-white rounded-lg font-semibold"
                 >
                   Submit for Approval
                 </button>
@@ -526,15 +526,15 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
 
       {/* Record Payment Modal */}
       {payingItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Record Payment &amp; Post to Ledger</h3>
             <p className="text-xs text-slate-500">
               Paying <strong>{payingItem.expense_number}</strong> to <strong>{payingItem.vendor_name}</strong>. This
               will create balanced Debit/Credit journal lines and deduct from <strong>{payingItem.fund_name}</strong>.
             </p>
             <form onSubmit={handleRecordPayment} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Amount Paid (₹)</label>
                   <input
@@ -558,7 +558,7 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <select
                   value={payForm.payment_mode}
                   onChange={(e) => setPayForm({ ...payForm, payment_mode: e.target.value as PaymentMode })}
@@ -590,18 +590,18 @@ export const ExpenditureManagementView: React.FC<ExpProps> = ({
                   </option>
                 ))}
               </select>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setPayingItem(null)}
-                  className="px-3.5 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-3.5 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] bg-emerald-600 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Posting...' : 'Confirm & Post Payment'}
                 </button>
@@ -729,8 +729,8 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono tabular-nums font-bold text-base text-rose-700 mr-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="font-mono tabular-nums font-bold text-base text-rose-700 mr-1">
                     {formatINR(exp.amount_requested)}
                   </span>
                   {isFinanceAdmin && !isSelf && (
@@ -740,7 +740,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                           type="button"
                           disabled={busyId === exp.id}
                           onClick={() => handleExpenseDecision(exp.id, 'under_review')}
-                          className="px-2.5 py-1.5 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50"
+                          className="px-3 py-1.5 min-h-[38px] border border-slate-300 rounded-lg font-semibold hover:bg-slate-50"
                         >
                           Review
                         </button>
@@ -749,7 +749,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                         type="button"
                         disabled={busyId === exp.id || !sufficient}
                         onClick={() => handleExpenseDecision(exp.id, 'approved')}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg font-semibold inline-flex items-center gap-1"
+                        className="px-3 py-1.5 min-h-[38px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg font-semibold inline-flex items-center gap-1"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Approve</span>
@@ -758,7 +758,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                         type="button"
                         disabled={busyId === exp.id}
                         onClick={() => handleExpenseDecision(exp.id, 'returned')}
-                        className="px-2.5 py-1.5 bg-amber-100 text-amber-800 rounded-lg font-semibold inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 min-h-[38px] bg-amber-100 text-amber-800 rounded-lg font-semibold inline-flex items-center gap-1"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Return</span>
@@ -767,7 +767,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                         type="button"
                         disabled={busyId === exp.id}
                         onClick={() => handleExpenseDecision(exp.id, 'rejected')}
-                        className="px-2.5 py-1.5 bg-rose-600 text-white rounded-lg font-semibold inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 min-h-[38px] bg-rose-600 text-white rounded-lg font-semibold inline-flex items-center gap-1"
                       >
                         <XCircle className="w-3 h-3" />
                         <span>Reject</span>
@@ -786,7 +786,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
       </div>
 
       {/* Pending Income Approvals */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
         <h3 className="text-sm font-bold text-slate-900">
           Pending Income &amp; Contribution Approvals ({pendingIncome.length})
         </h3>
@@ -804,8 +804,8 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                     {inc.payment_reference ? ` · Ref: ${inc.payment_reference}` : ''}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono tabular-nums font-bold text-base text-emerald-700 mr-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="font-mono tabular-nums font-bold text-base text-emerald-700 mr-1">
                     {formatINR(inc.amount)}
                   </span>
                   {isFinanceAdmin && !isSelf && (
@@ -814,7 +814,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                         type="button"
                         disabled={busyId === inc.id}
                         onClick={() => handleIncomeDecision(inc.id, 'approved')}
-                        className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold"
+                        className="px-3 py-1.5 min-h-[38px] bg-emerald-600 text-white rounded-lg font-semibold"
                       >
                         Approve &amp; Post
                       </button>
@@ -822,7 +822,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                         type="button"
                         disabled={busyId === inc.id}
                         onClick={() => handleIncomeDecision(inc.id, 'rejected')}
-                        className="px-2.5 py-1.5 bg-rose-600 text-white rounded-lg font-semibold"
+                        className="px-3 py-1.5 min-h-[38px] bg-rose-600 text-white rounded-lg font-semibold"
                       >
                         Reject
                       </button>
@@ -841,19 +841,19 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
 
       {/* Pending Transfers */}
       {pendingTransfers.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
           <h3 className="text-sm font-bold text-slate-900">Pending Inter-Fund Transfers ({pendingTransfers.length})</h3>
           <div className="divide-y divide-slate-100 text-xs">
             {pendingTransfers.map((tr) => (
-              <div key={tr.id} className="py-3 flex items-center justify-between gap-3">
+              <div key={tr.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="font-semibold text-slate-900">
                     {tr.transfer_number}: {tr.from_fund_name} → {tr.to_fund_name}
                   </div>
                   <div className="text-slate-500">{tr.reason}</div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-slate-900 mr-2">{formatINR(tr.amount)}</span>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="font-mono font-bold text-slate-900 mr-1">{formatINR(tr.amount)}</span>
                   {isFinanceAdmin && tr.requested_by !== userId && (
                     <>
                       <button
@@ -862,7 +862,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                           await financeService.processFundTransfer(tr.id, 'approved');
                           await onRefresh();
                         }}
-                        className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-semibold"
+                        className="px-3 py-1.5 min-h-[38px] bg-emerald-600 text-white rounded-lg font-semibold"
                       >
                         Approve
                       </button>
@@ -874,7 +874,7 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
                           await financeService.processFundTransfer(tr.id, 'rejected', r);
                           await onRefresh();
                         }}
-                        className="px-2.5 py-1.5 bg-rose-600 text-white rounded-lg font-semibold"
+                        className="px-3 py-1.5 min-h-[38px] bg-rose-600 text-white rounded-lg font-semibold"
                       >
                         Reject
                       </button>

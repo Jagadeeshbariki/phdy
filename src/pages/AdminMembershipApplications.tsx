@@ -141,11 +141,11 @@ export const AdminMembershipApplications: React.FC = () => {
     <div className="space-y-6">
       
       {/* Header and Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-gray-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <ShieldCheck className="w-5 h-5 text-orange-600" />
-            <h2 className="text-xl font-black text-gray-900 tracking-tight">
+            <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
               Membership Applications
             </h2>
           </div>
@@ -157,7 +157,7 @@ export const AdminMembershipApplications: React.FC = () => {
         <button
           onClick={loadApplications}
           disabled={isLoading}
-          className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+          className="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[44px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -181,13 +181,13 @@ export const AdminMembershipApplications: React.FC = () => {
       )}
 
       {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4">
         
         {/* Status Tabs */}
-        <div className="flex items-center gap-1.5 p-1.5 bg-gray-100 rounded-2xl overflow-x-auto">
+        <div className="flex items-center gap-1.5 p-1.5 bg-gray-100 rounded-2xl overflow-x-auto no-scrollbar">
           <button
             onClick={() => setFilterStatus('pending')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
               filterStatus === 'pending' 
                 ? 'bg-amber-500 text-white shadow-sm' 
                 : 'text-gray-600 hover:text-gray-900'
@@ -197,7 +197,7 @@ export const AdminMembershipApplications: React.FC = () => {
           </button>
           <button
             onClick={() => setFilterStatus('approved')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
               filterStatus === 'approved' 
                 ? 'bg-emerald-600 text-white shadow-sm' 
                 : 'text-gray-600 hover:text-gray-900'
@@ -207,7 +207,7 @@ export const AdminMembershipApplications: React.FC = () => {
           </button>
           <button
             onClick={() => setFilterStatus('rejected')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
               filterStatus === 'rejected' 
                 ? 'bg-red-600 text-white shadow-sm' 
                 : 'text-gray-600 hover:text-gray-900'
@@ -217,7 +217,7 @@ export const AdminMembershipApplications: React.FC = () => {
           </button>
           <button
             onClick={() => setFilterStatus('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
               filterStatus === 'all' 
                 ? 'bg-gray-900 text-white shadow-sm' 
                 : 'text-gray-600 hover:text-gray-900'
@@ -235,7 +235,7 @@ export const AdminMembershipApplications: React.FC = () => {
             placeholder="Search applicants..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-2xl text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 shadow-sm"
+            className="w-full pl-10 pr-4 py-2.5 min-h-[44px] bg-white border border-gray-200 rounded-2xl text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 shadow-sm"
           />
         </div>
       </div>
@@ -253,9 +253,82 @@ export const AdminMembershipApplications: React.FC = () => {
           <p className="text-xs text-gray-500 mt-1">There are no membership requests matching your current filter.</p>
         </div>
       ) : (
-        <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+        <>
+          {/* Mobile Stacked Cards */}
+          <div className="md:hidden space-y-3">
+            {filteredApps.map((app) => (
+              <div key={app.id} className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm space-y-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 shrink-0 flex items-center justify-center">
+                      {app.photo_url ? (
+                        <img src={app.photo_url} alt="Photo" className="w-full h-full object-cover" />
+                      ) : (
+                        <User className="w-5 h-5 text-gray-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-black text-sm text-gray-900 truncate">
+                        {app.profiles?.full_name || 'Unnamed Applicant'}
+                      </div>
+                      <div className="text-[11px] text-gray-500 truncate">
+                        {app.profiles?.email || 'No email provided'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                    app.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                    app.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                    'bg-amber-100 text-amber-800'
+                  }`}>
+                    <span>{app.status}</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs bg-gray-50 rounded-xl p-2.5 border border-gray-100">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-400 block">Phone</span>
+                    <span className="font-bold text-gray-800">{app.phone || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-400 block">Qualification</span>
+                    <span className="font-bold text-gray-800 truncate block">{app.qualification || 'N/A'}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    onClick={() => setSelectedApp(app)}
+                    className="flex-1 min-h-[42px] px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition-all"
+                  >
+                    View Details
+                  </button>
+                  {app.status === 'pending' && (
+                    <>
+                      <button
+                        disabled={processingId === app.id}
+                        onClick={() => handleApprove(app)}
+                        className="flex-1 min-h-[42px] px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all disabled:opacity-50"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        disabled={processingId === app.id}
+                        onClick={() => { setRejectingApp(app); setRejectRemarks(''); }}
+                        className="flex-1 min-h-[42px] px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs rounded-xl border border-red-200 transition-all disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-black uppercase tracking-wider text-gray-500">
                   <th className="py-4 px-6">Applicant</th>
@@ -364,6 +437,7 @@ export const AdminMembershipApplications: React.FC = () => {
             </table>
           </div>
         </div>
+        </>
       )}
 
       {/* DETAIL MODAL */}
@@ -448,11 +522,11 @@ export const AdminMembershipApplications: React.FC = () => {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-gray-100">
               <button
                 type="button"
                 onClick={() => setSelectedApp(null)}
-                className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
+                className="px-5 py-2.5 min-h-[44px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
               >
                 Close
               </button>
@@ -462,14 +536,14 @@ export const AdminMembershipApplications: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => { setRejectingApp(selectedApp); setRejectRemarks(''); }}
-                    className="px-5 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold text-xs border border-red-200"
+                    className="px-5 py-2.5 min-h-[44px] bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold text-xs border border-red-200"
                   >
                     Reject Application
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApprove(selectedApp)}
-                    className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-emerald-200"
+                    className="px-6 py-2.5 min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-emerald-200"
                   >
                     Approve Membership
                   </button>
@@ -482,8 +556,8 @@ export const AdminMembershipApplications: React.FC = () => {
 
       {/* REJECTION REMARKS MODAL */}
       {rejectingApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-gray-100 space-y-4">
             <div className="flex items-center gap-2.5 text-red-600">
               <XCircle className="w-6 h-6" />
               <h3 className="text-lg font-black text-gray-900">
@@ -511,18 +585,18 @@ export const AdminMembershipApplications: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setRejectingApp(null)}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
+                  className="px-4 py-2.5 min-h-[44px] bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={processingId === rejectingApp.id}
-                  className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-red-200 disabled:opacity-50"
+                  className="px-5 py-2.5 min-h-[44px] bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-red-200 disabled:opacity-50"
                 >
                   {processingId === rejectingApp.id ? 'Processing...' : 'Confirm Rejection'}
                 </button>

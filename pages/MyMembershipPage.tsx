@@ -124,10 +124,10 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
       
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 sm:mb-8">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black uppercase tracking-wider mb-2">
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -138,10 +138,10 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
           </h1>
         </div>
         
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={() => onNavigate('profile')}
-            className="px-4 py-2.5 bg-white hover:bg-orange-50 text-gray-800 border border-gray-200 hover:border-orange-200 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-white hover:bg-orange-50 text-gray-800 border border-gray-200 hover:border-orange-200 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all"
           >
             <UserCog className="w-4 h-4 text-orange-600" />
             <span>Edit Account &amp; Photo</span>
@@ -150,7 +150,7 @@ export const MyMembershipPage: React.FC<MyMembershipPageProps> = ({ onNavigate }
           <button
             onClick={handleDownloadCard}
             disabled={isDownloading}
-            className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-200 transition-all disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md shadow-orange-200 transition-all disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             <span>{isDownloading ? 'Generating PNG...' : 'Download ID Card (PNG)'}</span>

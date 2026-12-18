@@ -4,30 +4,30 @@ import { Mail, MapPin, Phone, Clock, Globe, ShieldCheck, HeartHandshake, Externa
 
 const ContactSection: React.FC = () => {
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-8">
       
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl shadow-orange-500/10 mb-12 relative overflow-hidden">
+      <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 rounded-2xl sm:rounded-3xl p-5 sm:p-10 lg:p-12 text-white shadow-xl shadow-orange-500/10 mb-8 sm:mb-12 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none"></div>
 
         <div className="max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-xs font-black uppercase tracking-wider mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-black uppercase tracking-wider mb-3 sm:mb-4">
             <HeartHandshake className="w-4 h-4 text-amber-200" />
             <span>Community Youth Organization</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl font-black tracking-tight mb-4">
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight mb-3 sm:mb-4">
             Pedda Harivanam Development Youth (PHDY)
           </h2>
 
-          <p className="text-orange-100 text-sm sm:text-base leading-relaxed">
+          <p className="text-orange-100 text-xs sm:text-base leading-relaxed">
             We are dedicated to the progress, educational empowerment, and infrastructure development of Pedda Harivanam village. Reach out to our organizing committee through any of our official channels.
           </p>
         </div>
       </div>
 
       {/* Grid: Contact Information Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-8 sm:mb-12">
         
         {/* Email Card */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-sm hover:border-orange-300 transition-all flex flex-col justify-between">
@@ -104,9 +104,9 @@ const ContactSection: React.FC = () => {
       </div>
 
       {/* Social Media Channels */}
-      <div className="bg-white rounded-3xl p-8 border border-gray-200 shadow-sm">
-        <div className="text-center max-w-xl mx-auto mb-8">
-          <h3 className="text-xl font-black text-gray-900 tracking-tight mb-2">
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 border border-gray-200 shadow-sm">
+        <div className="text-center max-w-xl mx-auto mb-6 sm:mb-8">
+          <h3 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight mb-2">
             Connect With Us Online
           </h3>
           <p className="text-xs text-gray-500">
@@ -114,14 +114,14 @@ const ContactSection: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
           {CONTACT_SOCIAL_LINKS.map((link, idx) => (
             <a
               key={idx}
               href={link.URLofsocialMedia}
               target="_blank"
               rel="noreferrer"
-              className="flex flex-col items-center justify-center p-4 bg-gray-50 hover:bg-orange-50 border border-gray-100 hover:border-orange-200 rounded-2xl transition-all group shadow-sm text-center"
+              className="flex flex-col items-center justify-center min-h-[88px] p-3.5 sm:p-4 bg-gray-50 hover:bg-orange-50 border border-gray-100 hover:border-orange-200 rounded-2xl transition-all group shadow-sm text-center"
             >
               <img 
                 src={link.LogoURL} 

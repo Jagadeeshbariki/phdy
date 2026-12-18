@@ -104,24 +104,24 @@ const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
   }, [members, searchTerm]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fadeIn">
+    <div className="max-w-7xl mx-auto px-1 sm:px-6 lg:px-8 py-4 sm:py-8 animate-fadeIn">
       
       {/* Header section */}
-      <div className="text-center max-w-3xl mx-auto mb-10">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100 text-orange-800 text-xs font-black uppercase tracking-wider mb-3 shadow-sm">
+      <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-10">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-[11px] font-black uppercase tracking-wider mb-3 shadow-sm">
           <Award className="w-4 h-4 text-orange-600" />
           <span>Registered Members Directory</span>
         </div>
-        <h2 className="text-3xl sm:text-4xl font-black text-gray-950 tracking-tight">
+        <h2 className="text-2xl sm:text-4xl font-black text-gray-950 tracking-tight">
           Pedda Harivanam Youth Members
         </h2>
-        <p className="mt-3 text-sm sm:text-base text-gray-600 leading-relaxed">
+        <p className="mt-2 sm:mt-3 text-xs sm:text-base text-gray-600 leading-relaxed">
           Meet the officially registered and approved members driving social progress, education, and development across Pedda Harivanam.
         </p>
       </div>
 
       {/* Controls: Search & Registered Count */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
         
         {/* Search Input */}
         <div className="relative w-full sm:w-80">
@@ -131,20 +131,21 @@ const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
             placeholder="Search by name, ID or qualification..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent shadow-sm"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm sm:text-xs font-bold text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent shadow-sm"
           />
         </div>
 
         {/* Registered Member Count & Refresh */}
-        <div className="flex items-center gap-2">
-          <div className="px-4 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 shadow-sm tabular-nums">
-            Registered Members: <span className="text-orange-600 font-black">{members.length}</span>
+        <div className="flex items-center justify-between sm:justify-end gap-2">
+          <div className="flex-1 sm:flex-none text-center px-4 min-h-[44px] flex items-center justify-center bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 shadow-sm tabular-nums">
+            Registered Members:&nbsp;<span className="text-orange-600 font-black">{members.length}</span>
           </div>
           <button
             onClick={() => fetchMembers(true)}
             disabled={loading || refreshing}
             title="Refresh directory"
-            className="p-2 bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-200 rounded-xl text-gray-600 hover:text-orange-600 shadow-sm transition-all disabled:opacity-50"
+            aria-label="Refresh members directory"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-white hover:bg-orange-50 border border-gray-200 hover:border-orange-200 rounded-xl text-gray-600 hover:text-orange-600 shadow-sm transition-all disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -153,9 +154,9 @@ const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
 
       {/* Loading state */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm animate-pulse space-y-4">
+            <div key={n} className="bg-white rounded-3xl p-4 sm:p-5 border border-gray-100 shadow-sm animate-pulse space-y-4">
               <div className="w-full h-48 bg-gray-200 rounded-2xl"></div>
               <div className="h-4 bg-gray-200 rounded w-3/4"></div>
               <div className="h-3 bg-gray-200 rounded w-1/2"></div>
@@ -163,14 +164,14 @@ const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
           ))}
         </div>
       ) : filteredMembers.length === 0 ? (
-        <div className="bg-white rounded-3xl p-12 text-center border border-gray-200 max-w-md mx-auto">
+        <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-gray-200 max-w-md mx-auto">
           <User className="w-12 h-12 text-gray-300 mx-auto mb-3" />
           <h3 className="text-base font-bold text-gray-800">No Registered Members Found</h3>
           <p className="text-xs text-gray-500 mt-1">Approved members who registered through the membership form will appear here.</p>
         </div>
       ) : (
         /* Members Cards Grid */
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {filteredMembers.map((member) => {
             const hasValidImage = Boolean(member.image && !failedImages[member.id]);
             return (
@@ -179,7 +180,7 @@ const MembersList: React.FC<MembersListProps> = ({ onMembersCountChange }) => {
                 className="bg-white rounded-3xl overflow-hidden border border-gray-200 hover:border-orange-300 hover:shadow-xl transition-all duration-300 flex flex-col group"
               >
                 {/* Photo Area */}
-                <div className="relative w-full h-56 bg-gradient-to-br from-slate-800 via-slate-900 to-orange-950 overflow-hidden flex items-center justify-center">
+                <div className="relative w-full h-52 sm:h-56 bg-gradient-to-br from-slate-800 via-slate-900 to-orange-950 overflow-hidden flex items-center justify-center">
                   {hasValidImage ? (
                     <img 
                       src={member.image!} 

@@ -183,37 +183,37 @@ export const BecomeMemberPage: React.FC<BecomeMemberPageProps> = ({ onNavigate }
   const displayEmail = profile?.email || user.email || '';
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
       
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-orange-600 to-amber-600 rounded-3xl p-6 sm:p-8 text-white mb-8 shadow-xl shadow-orange-500/10">
-        <div className="flex items-center gap-3 mb-2">
-          <ShieldCheck className="w-6 h-6 text-orange-200" />
-          <span className="text-xs font-black uppercase tracking-widest text-orange-100">
+      <div className="bg-gradient-to-r from-orange-600 to-amber-600 rounded-2xl sm:rounded-3xl p-5 sm:p-8 text-white mb-6 sm:mb-8 shadow-xl shadow-orange-500/10">
+        <div className="flex items-center gap-2.5 mb-2">
+          <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 text-orange-200" />
+          <span className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-orange-100">
             Official PHDY Enrolment
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
           Become a PHDY Member
         </h1>
-        <p className="text-orange-100 text-sm sm:text-base mt-2 leading-relaxed max-w-xl">
+        <p className="text-orange-100 text-xs sm:text-base mt-2 leading-relaxed max-w-xl">
           Apply to become an official member of the Pedda Harivanam Development Youth (PHDY) association and join our grassroots community initiatives.
         </p>
       </div>
 
       {/* Verified Profile Card Header */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 mb-8 shadow-sm">
+      <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 mb-6 sm:mb-8 shadow-sm">
         <h3 className="text-xs font-black text-gray-400 uppercase tracking-wider mb-3">
           Authenticated Applicant Details
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
             <span className="text-xs font-bold text-gray-500 block">Full Name</span>
-            <span className="text-sm font-black text-gray-900">{displayName}</span>
+            <span className="text-sm font-black text-gray-900 break-words">{displayName}</span>
           </div>
           <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
             <span className="text-xs font-bold text-gray-500 block">Email Address</span>
-            <span className="text-sm font-bold text-gray-900">{displayEmail}</span>
+            <span className="text-sm font-bold text-gray-900 break-all">{displayEmail}</span>
           </div>
         </div>
       </div>
@@ -240,7 +240,7 @@ export const BecomeMemberPage: React.FC<BecomeMemberPageProps> = ({ onNavigate }
       )}
 
       {/* Application Form */}
-      <form onSubmit={handleSubmit} className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+      <form onSubmit={handleSubmit} className="bg-white border border-gray-200 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-sm space-y-5 sm:space-y-6">
         
         {/* Photo Upload Section */}
         <div>

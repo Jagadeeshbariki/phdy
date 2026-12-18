@@ -272,26 +272,26 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
   return (
     <div className="space-y-6">
       {/* Multi-Axis Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <Filter className="w-4 h-4 text-orange-600" />
-            <span>Dynamic Dashboard Filters (Posted &amp; Paid Ledger Only)</span>
+            <Filter className="w-4 h-4 text-orange-600 shrink-0" />
+            <span>Dashboard Filters (Posted &amp; Paid Ledger)</span>
           </div>
           <button
             type="button"
             onClick={resetFilters}
-            className="text-xs font-semibold text-slate-600 hover:text-orange-600 flex items-center gap-1 whitespace-nowrap"
+            className="text-xs font-semibold text-slate-600 hover:text-orange-600 flex items-center gap-1 whitespace-nowrap min-h-[36px] px-2 rounded-lg border border-slate-200 sm:border-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Filters</span>
           </button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
           <select
             value={filters.financialYear}
             onChange={(e) => onFiltersChange({ ...filters, financialYear: e.target.value })}
-            className="px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
+            className="px-3 py-2 min-h-[42px] text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
           >
             <option value="All">All Financial Years</option>
             {availableFYs.map((fy) => (
@@ -369,11 +369,11 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
       </div>
 
       {/* 12 Dynamic KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {kpiCards.map((kpi) => (
-          <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4">
-            <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
-            <p className={`text-2xl font-bold font-mono tabular-nums tracking-tight mt-1.5 ${kpi.tone}`}>
+          <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4">
+            <p className="text-[11px] sm:text-xs font-medium text-slate-500 leading-snug">{kpi.label}</p>
+            <p className={`text-base sm:text-2xl font-bold font-mono tabular-nums tracking-tight mt-1 sm:mt-1.5 break-all ${kpi.tone}`}>
               {kpi.value}
             </p>
           </div>
@@ -381,12 +381,12 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
       </div>
 
       {/* Visualizations Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {/* 1. Monthly Income vs Expenditure */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Monthly Income vs Expenditure</h3>
           <p className="text-xs text-slate-500 mb-4">Indian Financial Year sequence (April – March)</p>
-          <div className="h-64">
+          <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySeries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -402,10 +402,10 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
         </div>
 
         {/* 2. Fund-wise Distribution */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Fund-wise Distribution</h3>
           <p className="text-xs text-slate-500 mb-4">Received vs utilized and available reserve per fund</p>
-          <div className="h-64">
+          <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={fundDistribution}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -421,10 +421,10 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
         </div>
 
         {/* 3. Project-wise Budget Utilization */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Project-wise Budget Utilization</h3>
           <p className="text-xs text-slate-500 mb-4">Approved project budget compared with paid expenditure</p>
-          <div className="h-64">
+          <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={projectSeries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
@@ -440,7 +440,7 @@ export const FinanceDashboardView: React.FC<Props> = ({ bundle, filters, onFilte
         </div>
 
         {/* 4. Income Source Distribution */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Income Source Distribution</h3>
           <p className="text-xs text-slate-500 mb-4">Breakdown of inflows by category</p>
           <div className="h-64">

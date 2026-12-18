@@ -257,7 +257,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6 animate-fadeIn">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-10 space-y-5 sm:space-y-6 animate-fadeIn">
       <CameraModal
         isOpen={isCameraOpen}
         onClose={() => setIsCameraOpen(false)}
@@ -265,11 +265,11 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
       />
 
       {/* Account Header & Photo Card */}
-      <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+      <div className="bg-white border border-gray-200 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-sm">
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6">
           {/* Avatar with quick photo actions */}
           <div className="relative flex-shrink-0 group">
-            <div className="w-28 h-28 rounded-3xl overflow-hidden bg-gradient-to-br from-orange-500 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-orange-500/20 border-4 border-orange-50">
+            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-orange-500 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-orange-500/20 border-4 border-orange-50">
               {photoUrl ? (
                 <img
                   src={photoUrl}
@@ -345,7 +345,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
                 type="button"
                 disabled={uploadingPhoto}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-50"
+                className="min-h-[42px] px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-50"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{photoUrl ? 'Change Photo' : 'Upload Photo'}</span>
@@ -354,7 +354,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
                 type="button"
                 disabled={uploadingPhoto}
                 onClick={() => setIsCameraOpen(true)}
-                className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all disabled:opacity-50"
+                className="min-h-[42px] px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all disabled:opacity-50"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Take Photo</span>
@@ -364,7 +364,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
                   type="button"
                   disabled={uploadingPhoto}
                   onClick={handleRemovePhoto}
-                  className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl font-bold text-xs flex items-center gap-1 transition-all disabled:opacity-50"
+                  className="min-h-[42px] px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl font-bold text-xs flex items-center gap-1 transition-all disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Remove</span>
@@ -375,7 +375,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
 
           <button
             onClick={onLogout}
-            className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all self-center sm:self-start flex-shrink-0"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all self-center sm:self-start flex-shrink-0"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
@@ -386,7 +386,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
       {/* Edit Account & Profile Details Form */}
       <form
         onSubmit={handleSaveAccountDetails}
-        className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6"
+        className="bg-white border border-gray-200 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-sm space-y-5 sm:space-y-6"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-4">
           <div>
@@ -524,7 +524,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
           <button
             type="submit"
             disabled={savingDetails || uploadingPhoto}
-            className="px-6 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-orange-200 transition-all flex items-center gap-2 disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[46px] px-6 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-md shadow-orange-200 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {savingDetails ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -539,7 +539,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
       {/* Security & Password Section */}
       <form
         onSubmit={handleChangePassword}
-        className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5"
+        className="bg-white border border-gray-200 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-sm space-y-5"
       >
         <div className="border-b border-gray-100 pb-4">
           <h2 className="text-lg font-black text-gray-950 tracking-tight flex items-center gap-2">
@@ -596,7 +596,7 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({ onNavigate, on
           <button
             type="submit"
             disabled={savingPassword || !newPassword}
-            className="px-5 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center gap-2 disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {savingPassword ? (
               <Loader2 className="w-4 h-4 animate-spin" />

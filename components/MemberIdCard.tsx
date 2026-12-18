@@ -21,34 +21,34 @@ export const MemberIdCard: React.FC<MemberIdCardProps> = ({ data }) => {
       {/* Top Orange Accent Bar */}
       <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-600" />
 
-      <div className="p-6 sm:p-8 relative">
+      <div className="p-4 sm:p-8 relative">
         {/* Decorative background watermark */}
         <div className="absolute -right-16 -bottom-16 opacity-10 pointer-events-none">
-          <Award className="w-80 h-80 text-orange-500" />
+          <Award className="w-64 sm:w-80 h-64 sm:h-80 text-orange-500" />
         </div>
 
         {/* Card Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-700/60 pb-5 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center p-1 shadow-md flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/60 pb-4 sm:pb-5 mb-5 sm:mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white rounded-xl sm:rounded-2xl flex items-center justify-center p-1 shadow-md flex-shrink-0">
               <img
                 src={PHDY_LOGO_URL}
                 alt="PHDY"
-                className="w-10 h-10 object-contain"
+                className="w-8 h-8 sm:w-10 sm:h-10 object-contain"
               />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-black tracking-tight text-white leading-tight">
                 Pedda Harivanam Development Youth
               </h2>
-              <p className="text-[11px] font-bold text-orange-400 uppercase tracking-widest">
+              <p className="text-[10px] sm:text-[11px] font-bold text-orange-400 uppercase tracking-widest">
                 Official Digital Member Card
               </p>
             </div>
           </div>
 
           <div className="text-right flex-shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-widest rounded-full">
+            <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-widest rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               {statusLabel}
             </span>
@@ -143,7 +143,7 @@ export const MemberIdCard: React.FC<MemberIdCardProps> = ({ data }) => {
         </div>
 
         {/* Card Footer */}
-        <div className="mt-6 pt-4 border-t border-slate-700/70 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="mt-5 sm:mt-6 pt-4 border-t border-slate-700/70 flex flex-col sm:flex-row items-center justify-between gap-1 text-center sm:text-left text-[11px] text-slate-400">
           <span>Pedda Harivanam Village, Adoni Mandal, Kurnool Dist.</span>
           <span className="font-mono text-orange-400/90 font-bold">phdy.org</span>
         </div>

@@ -156,7 +156,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
               }));
               setShowModal(true);
             }}
-            className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Record Income / Donation</span>
@@ -165,17 +165,17 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div className="relative flex-1 min-w-[200px] w-full sm:w-auto">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
           <input
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search receipt #, payer, purpose, UTR reference..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+            placeholder="Search receipt #, payer, purpose, UTR..."
+            className="w-full pl-9 pr-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
         <select
@@ -184,7 +184,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
             setFyFilter(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+          className="w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
         >
           <option value="All">All Financial Years</option>
           <option value="2026-27">FY 2026-27</option>
@@ -198,7 +198,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+            className="w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs bg-slate-50 border border-slate-200 rounded-lg"
           >
             <option value="All">All Statuses</option>
             <option value="posted">Posted</option>
@@ -313,7 +313,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
         </div>
 
         {/* Pagination */}
-        <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 py-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
             Showing {pagedRows.length} of {filtered.length} entries
           </span>
@@ -322,7 +322,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => p - 1)}
-              className="px-2.5 py-1 border border-slate-200 rounded disabled:opacity-40"
+              className="px-3 py-1.5 min-h-[38px] border border-slate-200 rounded-lg disabled:opacity-40"
             >
               Prev
             </button>
@@ -333,7 +333,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="px-2.5 py-1 border border-slate-200 rounded disabled:opacity-40"
+              className="px-3 py-1.5 min-h-[38px] border border-slate-200 rounded-lg disabled:opacity-40"
             >
               Next
             </button>
@@ -343,11 +343,11 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
 
       {/* Add Income Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <h3 className="text-base font-bold text-slate-900">Record Income / Donation</h3>
-              <span className="text-xs font-mono text-slate-500">Auto Receipt: PHDY/INC/YYYY/NNN</span>
+              <span className="text-[11px] sm:text-xs font-mono text-slate-500">Auto Receipt: PHDY/INC/YYYY/NNN</span>
             </div>
 
             <form onSubmit={handleCreateIncome} className="space-y-3 text-xs">
@@ -591,18 +591,18 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                 <span>Publish amount &amp; purpose to Member Transparency Dashboard upon approval</span>
               </label>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-semibold"
+                  className="px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-semibold"
                 >
                   {busy ? 'Submitting...' : 'Submit for Approval'}
                 </button>
@@ -708,11 +708,11 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={fy}
             onChange={(e) => setFy(e.target.value)}
-            className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+            className="flex-1 sm:flex-none px-3 py-2 min-h-[40px] text-xs bg-white border border-slate-300 rounded-lg"
           >
             <option value="All">All Financial Years</option>
             <option value="2026-27">FY 2026-27</option>
@@ -742,7 +742,7 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
                 filename: `PHDY_Member_Contributions_${fy}.pdf`,
               })
             }
-            className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
+            className="px-3 py-2 min-h-[40px] bg-slate-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Annual PDF</span>
@@ -762,7 +762,7 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
                 filename: `PHDY_Member_Contributions_${fy}.xlsx`,
               })
             }
-            className="px-3 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
+            className="px-3 py-2 min-h-[40px] bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Excel</span>
@@ -842,11 +842,11 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
 
       {/* Member Contribution History & Receipt Modal */}
       {activeMemberDetail && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">{activeMemberDetail.name}</h3>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[85vh] overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900 truncate">{activeMemberDetail.name}</h3>
                 <p className="text-xs text-slate-500">
                   Total Received ({fy}): {formatINR(activeMemberDetail.actual)} · {activeMemberDetail.txns.length} Receipts
                 </p>
@@ -854,7 +854,7 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
               <button
                 type="button"
                 onClick={() => setSelectedMemberKey(null)}
-                className="px-3 py-1 border border-slate-300 rounded-lg text-xs font-semibold"
+                className="px-3 py-1.5 min-h-[38px] border border-slate-300 rounded-lg text-xs font-semibold shrink-0"
               >
                 Close
               </button>
@@ -862,7 +862,7 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
 
             <div className="divide-y divide-slate-100 text-xs">
               {activeMemberDetail.txns.map((tx) => (
-                <div key={tx.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div key={tx.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <div className="font-mono font-semibold text-slate-900">
                       {tx.receipt_number} · {tx.contribution_month || formatDateIN(tx.transaction_date)}
@@ -871,12 +871,12 @@ export const MembershipContributionsView: React.FC<ContribProps> = ({ bundle, me
                       {tx.purpose} · {tx.payment_mode}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-between sm:justify-end gap-3">
                     <span className="font-mono tabular-nums font-bold text-emerald-700">{formatINR(tx.amount)}</span>
                     <button
                       type="button"
                       onClick={() => downloadIncomeReceiptPDF(tx, bundle.settings?.organization_name)}
-                      className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded font-semibold"
+                      className="px-3 py-1.5 min-h-[36px] bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-semibold"
                     >
                       Receipt PDF
                     </button>

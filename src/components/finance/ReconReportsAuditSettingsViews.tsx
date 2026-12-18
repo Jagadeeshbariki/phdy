@@ -108,7 +108,7 @@ export const BankReconciliationView: React.FC<ReconViewProps> = ({
           </p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-700">
+        <label className="w-full sm:w-auto justify-center inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-orange-700">
           <Upload className="h-4 w-4" />
           {importing ? 'Importing...' : 'Import Statement CSV'}
           <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" disabled={importing} />
@@ -121,7 +121,7 @@ export const BankReconciliationView: React.FC<ReconViewProps> = ({
           <select
             value={activeBank?.id || ''}
             onChange={(e) => setSelectedBankId(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-slate-900"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-semibold text-slate-900"
           >
             {bundle.bankAccounts.map((b) => (
               <option key={b.id} value={b.id}>
@@ -140,12 +140,12 @@ export const BankReconciliationView: React.FC<ReconViewProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {(['all', 'matched', 'unmatched', 'manually_reviewed'] as const).map((st) => (
           <button
             key={st}
             onClick={() => setStatusFilter(st)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
+            className={`rounded-lg px-3 py-2 min-h-[38px] text-xs font-semibold capitalize ${
               statusFilter === st ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'
             }`}
           >
@@ -471,14 +471,14 @@ export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({ bund
             <div className="mt-4 flex items-center gap-2 pt-3 border-t border-slate-100">
               <button
                 onClick={() => exportReport(r.id, 'pdf')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 min-h-[40px] text-xs font-semibold text-white hover:bg-slate-800"
               >
                 <FileText className="h-3.5 w-3.5" />
                 PDF
               </button>
               <button
                 onClick={() => exportReport(r.id, 'xlsx')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 min-h-[40px] text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Excel
@@ -750,7 +750,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
           <button
             type="submit"
             disabled={savingSettings}
-            className="rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700"
+            className="w-full sm:w-auto rounded-lg bg-orange-600 px-4 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-orange-700"
           >
             {savingSettings ? 'Saving...' : 'Save Settings'}
           </button>
@@ -758,7 +758,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
       </form>
 
       {/* Finance Role Management */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
           <Shield className="h-4 w-4 text-orange-600" />
           <h3 className="text-sm font-bold text-slate-900">Assign Finance Officers & Roles</h3>
@@ -768,7 +768,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
             required
             value={selectedProfileId}
             onChange={(e) => setSelectedProfileId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
           >
             <option value="">Select Registered User...</option>
             {profiles.map((p) => (
@@ -780,7 +780,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
           <select
             value={assignRole}
             onChange={(e) => setAssignRole(e.target.value as FinanceRole)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
           >
             <option value="financial_officer">Financial Officer</option>
             <option value="finance_admin">Finance Admin</option>
@@ -788,7 +788,7 @@ export const FinanceSettingsView: React.FC<FinanceSettingsViewProps> = ({
           </select>
           <button
             type="submit"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="rounded-lg bg-slate-900 px-4 py-2 min-h-[42px] text-xs font-semibold text-white hover:bg-slate-800"
           >
             Assign Role
           </button>

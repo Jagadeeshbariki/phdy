@@ -80,7 +80,7 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
     <div className="flex flex-col space-y-4">
       <div 
         onClick={() => setIsOpen(!isOpen)}
-        className="flex flex-wrap items-center justify-between p-4 bg-orange-50 border border-orange-100 rounded-2xl cursor-pointer hover:bg-orange-100 transition-colors gap-3"
+        className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:p-4 bg-orange-50 border border-orange-100 rounded-2xl cursor-pointer hover:bg-orange-100 transition-colors gap-3"
       >
         <div className="flex items-center min-w-0">
           <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-orange-600 mr-3 shadow-sm flex-shrink-0">
@@ -88,19 +88,19 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
-          <div className="truncate">
-            <p className="font-bold text-orange-950 truncate">{doc.name}</p>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-orange-950 truncate text-sm sm:text-base">{doc.name}</p>
             <span className="text-[11px] text-orange-700 font-medium">Official Attached Document</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
           <a
             href={downloadUrl}
             target="_blank"
             rel="noopener noreferrer"
             download={doc.name}
-            className="px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:text-orange-600 hover:border-orange-200 border border-gray-200 rounded-lg transition-all shadow-sm flex items-center gap-1.5"
+            className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:text-orange-600 hover:border-orange-200 border border-gray-200 rounded-lg transition-all shadow-sm flex items-center gap-1.5"
             title="Download file"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -113,7 +113,7 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
             href={isCloudinary ? pageImageUrl : doc.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:text-orange-600 hover:border-orange-200 border border-gray-200 rounded-lg transition-all shadow-sm flex items-center gap-1.5"
+            className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:text-orange-600 hover:border-orange-200 border border-gray-200 rounded-lg transition-all shadow-sm flex items-center gap-1.5"
             title="Open in new tab"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -125,7 +125,7 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className="px-4 py-1.5 text-xs font-black uppercase tracking-wider bg-orange-600 hover:bg-orange-700 text-white rounded-lg transition-all shadow-sm flex items-center gap-1"
+            className="min-h-[40px] px-4 py-1.5 text-xs font-black uppercase tracking-wider bg-orange-600 hover:bg-orange-700 text-white rounded-lg transition-all shadow-sm flex items-center gap-1"
           >
             <span>{isOpen ? 'Close' : 'Preview'}</span>
             <svg xmlns="http://www.w3.org/2000/svg" className={`h-3.5 w-3.5 transform transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -140,30 +140,30 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
           {isCloudinary ? (
             <div>
               {/* Document Toolbar */}
-              <div className="bg-slate-800 text-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 text-xs select-none">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-300 truncate max-w-[200px] sm:max-w-xs">{doc.name}</span>
+              <div className="bg-slate-800 text-slate-200 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-slate-700 text-xs select-none">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-slate-300 truncate max-w-[160px] sm:max-w-xs">{doc.name}</span>
                 </div>
 
                 {/* Page and Zoom Navigation */}
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 sm:gap-4">
                   {/* Page Controls */}
                   <div className="flex items-center bg-slate-700 rounded-lg p-0.5 border border-slate-600">
                     <button
                       type="button"
                       onClick={handlePrevPage}
                       disabled={page <= 1}
-                      className="px-2 py-1 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed rounded text-slate-200 font-bold transition-colors"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed rounded text-slate-200 font-bold transition-colors text-base"
                       title="Previous Page"
                     >
                       ‹
                     </button>
-                    <span className="px-2 font-mono text-[11px] font-bold text-orange-400">Page {page}</span>
+                    <span className="px-2 font-mono text-[11px] font-bold text-orange-400 whitespace-nowrap">Page {page}</span>
                     <button
                       type="button"
                       onClick={handleNextPage}
                       disabled={isLastPage}
-                      className="px-2 py-1 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed rounded text-slate-200 font-bold transition-colors"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed rounded text-slate-200 font-bold transition-colors text-base"
                       title="Next Page"
                     >
                       ›
@@ -213,7 +213,7 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
               </div>
 
               {/* Document Display Canvas */}
-              <div className="relative min-h-[550px] max-h-[800px] overflow-auto p-4 sm:p-8 bg-slate-950 flex items-center justify-center">
+              <div className="relative min-h-[320px] sm:min-h-[550px] max-h-[75vh] sm:max-h-[800px] overflow-auto p-3 sm:p-8 bg-slate-950 flex items-center justify-center">
                 {imgLoading && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80 z-10 space-y-3">
                     <div className="animate-spin rounded-full h-10 w-10 border-4 border-orange-400 border-t-transparent"></div>
@@ -222,14 +222,14 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
                 )}
 
                 {hasError ? (
-                  <div className="text-center p-8 bg-slate-800 rounded-xl max-w-md border border-slate-700">
+                  <div className="text-center p-6 sm:p-8 bg-slate-800 rounded-xl max-w-md border border-slate-700">
                     <p className="text-red-400 font-bold mb-2">Could not render preview</p>
                     <p className="text-slate-400 text-xs mb-4">You can still download or open the file directly.</p>
                     <a
                       href={downloadUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-block px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg shadow"
+                      className="inline-flex items-center min-h-[42px] px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg shadow"
                     >
                       Download Document
                     </a>
@@ -251,7 +251,7 @@ const DocumentPreviewRow: React.FC<{ doc: { name: string, url: string }, embedUr
               </div>
             </div>
           ) : (
-            <div className="w-full h-[600px] bg-gray-50">
+            <div className="w-full h-[55vh] min-h-[320px] sm:h-[600px] bg-gray-50">
               <iframe 
                 src={embedUrl}
                 className="w-full h-full border-0"
@@ -414,11 +414,11 @@ const OurWorksPage: React.FC = () => {
 
   if (selectedWork) {
     return (
-      <div className="animate-fadeIn py-16 px-4">
+      <div className="animate-fadeIn py-6 sm:py-16 px-4">
         <div className="max-w-5xl mx-auto">
           <button 
             onClick={() => setSelectedWork(null)}
-            className="mb-8 flex items-center text-orange-600 font-bold hover:text-orange-800 transition-colors"
+            className="mb-5 sm:mb-8 inline-flex items-center min-h-[44px] text-orange-600 font-bold hover:text-orange-800 transition-colors"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -426,17 +426,17 @@ const OurWorksPage: React.FC = () => {
             Back to All Works
           </button>
 
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">{selectedWork.title}</h1>
-          <p className="text-orange-600 font-medium mb-8">Date: {selectedWork.date || 'Ongoing'}</p>
+          <h1 className="text-2xl sm:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">{selectedWork.title}</h1>
+          <p className="text-sm sm:text-base text-orange-600 font-medium mb-6 sm:mb-8">Date: {selectedWork.date || 'Ongoing'}</p>
 
-          <div className="prose prose-lg max-w-none text-gray-700 mb-12">
+          <div className="prose prose-base sm:prose-lg max-w-none text-gray-700 mb-8 sm:mb-12">
             <p className="whitespace-pre-line leading-relaxed">{selectedWork.description}</p>
           </div>
 
           {selectedWork.photos.length > 0 && selectedWork.photos.some(p => p && p.trim() !== "") && (
-            <div className="mb-12">
-              <h3 className="text-2xl font-bold text-gray-900 mb-6 border-b-2 border-orange-100 pb-2">Photo Gallery</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="mb-10 sm:mb-12">
+              <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6 border-b-2 border-orange-100 pb-2">Photo Gallery</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 {selectedWork.photos.map((photo, i) => photo && photo.trim() !== "" && (
                   <div key={i} className="rounded-2xl overflow-hidden shadow-lg aspect-video bg-gray-100">
                     <img src={photo} alt={`${selectedWork.title} ${i}`} className="w-full h-full object-cover" />
@@ -447,16 +447,16 @@ const OurWorksPage: React.FC = () => {
           )}
 
           {selectedWork.videos.length > 0 && selectedWork.videos.some(v => v && v.trim() !== "") && (
-            <div className="mb-12">
-              <div className="flex items-center justify-between mb-6 border-b-2 border-orange-100 pb-2">
-                <h3 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <div className="mb-10 sm:mb-12">
+              <div className="flex items-center justify-between mb-4 sm:mb-6 border-b-2 border-orange-100 pb-2">
+                <h3 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
                   <span>Video Footage & Live Links</span>
                   <span className="bg-red-100 text-red-700 text-xs font-black px-2.5 py-0.5 rounded-full uppercase">
                     Live
                   </span>
                 </h3>
               </div>
-              <div className="grid grid-cols-1 gap-8">
+              <div className="grid grid-cols-1 gap-6 sm:gap-8">
                 {selectedWork.videos.map((vid, i) => {
                   const parsed = parseVideoOrLiveLink(vid, origin);
                   if (!parsed) return null;
@@ -464,7 +464,7 @@ const OurWorksPage: React.FC = () => {
                   if (parsed.type === 'youtube' && parsed.embedUrl) {
                     return (
                       <div key={i} className="flex flex-col space-y-3">
-                        <div className="aspect-video rounded-3xl overflow-hidden shadow-2xl bg-black border-4 border-orange-100 relative">
+                        <div className="aspect-video rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl bg-black border-2 sm:border-4 border-orange-100 relative">
                           <iframe 
                             className="w-full h-full"
                             src={parsed.embedUrl}
@@ -475,7 +475,7 @@ const OurWorksPage: React.FC = () => {
                             loading="lazy"
                           ></iframe>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl gap-2 text-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl gap-2.5 text-xs">
                           <div className="flex items-center gap-2 font-bold text-gray-700">
                             <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span>
                             <span>{parsed.label}</span>
@@ -484,7 +484,7 @@ const OurWorksPage: React.FC = () => {
                             href={parsed.watchUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5"
+                            className="min-h-[40px] w-full sm:w-auto justify-center px-3 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5"
                           >
                             <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                               <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
@@ -498,24 +498,24 @@ const OurWorksPage: React.FC = () => {
 
                   if (parsed.type === 'external_live') {
                     return (
-                      <div key={i} className="p-6 bg-gradient-to-br from-red-600 to-orange-600 text-white rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center flex-shrink-0">
+                      <div key={i} className="p-4 sm:p-6 bg-gradient-to-br from-red-600 to-orange-600 text-white rounded-2xl sm:rounded-3xl shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+                        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 w-full md:w-auto">
+                          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center flex-shrink-0">
                             <span className="w-4 h-4 rounded-full bg-white animate-ping"></span>
                           </div>
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="px-2 py-0.5 bg-white text-red-600 font-black text-[10px] rounded uppercase tracking-wider">LIVE</span>
-                              <h4 className="font-bold text-lg">{parsed.label}</h4>
+                              <h4 className="font-bold text-base sm:text-lg truncate">{parsed.label}</h4>
                             </div>
-                            <p className="text-white/80 text-xs truncate max-w-md">{parsed.watchUrl}</p>
+                            <p className="text-white/80 text-xs truncate">{parsed.watchUrl}</p>
                           </div>
                         </div>
                         <a
                           href={parsed.watchUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-6 py-3 bg-white text-red-600 hover:bg-orange-50 font-black text-sm rounded-xl shadow-lg transition-all flex items-center gap-2 flex-shrink-0"
+                          className="min-h-[44px] w-full md:w-auto justify-center px-6 py-3 bg-white text-red-600 hover:bg-orange-50 font-black text-sm rounded-xl shadow-lg transition-all flex items-center gap-2 flex-shrink-0"
                         >
                           <span>Watch Live Stream</span>
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -571,12 +571,12 @@ const OurWorksPage: React.FC = () => {
   }
 
   return (
-    <div className="animate-fadeIn py-16 px-4 min-h-screen">
+    <div className="animate-fadeIn py-8 sm:py-16 px-4 min-h-screen">
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-16">
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4 uppercase tracking-wider">Our Works</h1>
-          <div className="w-24 h-1.5 bg-orange-600 mx-auto rounded-full mb-6"></div>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
+        <div className="text-center mb-8 sm:mb-16">
+          <h1 className="text-3xl md:text-5xl font-bold text-gray-900 mb-3 sm:mb-4 uppercase tracking-wider">Our Works</h1>
+          <div className="w-20 sm:w-24 h-1.5 bg-orange-600 mx-auto rounded-full mb-4 sm:mb-6"></div>
+          <p className="text-base sm:text-xl text-gray-600 max-w-2xl mx-auto">
             A comprehensive record of PHDY's activities, from grama sabhas to infrastructure repairs.
           </p>
         </div>
@@ -587,14 +587,14 @@ const OurWorksPage: React.FC = () => {
             <p className="text-orange-600 font-bold animate-pulse text-xs tracking-widest uppercase">Loading Works...</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
             {works.map((work) => (
               <div 
                 key={work.id}
-                className="bg-white rounded-3xl overflow-hidden shadow-sm border border-orange-50 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 flex flex-col group"
+                className="bg-white rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm border border-orange-50 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 flex flex-col group"
               >
               <div 
-                className="relative h-56 overflow-hidden cursor-pointer"
+                className="relative h-48 sm:h-56 overflow-hidden cursor-pointer"
                 onClick={() => setSelectedWork(work)}
               >
                 {work.photos && work.photos[0] && work.photos[0].trim() !== "" ? (
@@ -610,7 +610,7 @@ const OurWorksPage: React.FC = () => {
                     </svg>
                   </div>
                 )}
-                <div className="absolute top-4 left-4 flex flex-col gap-1.5 items-start">
+                <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 items-start">
                    <span className="bg-orange-500 text-white text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-tighter shadow-md">
                      {work.date || 'Record'}
                    </span>
@@ -623,20 +623,20 @@ const OurWorksPage: React.FC = () => {
                 </div>
               </div>
               
-              <div className="p-6 flex-grow flex flex-col">
+              <div className="p-4 sm:p-6 flex-grow flex flex-col">
                 <h3 
-                  className="text-xl font-bold text-gray-900 mb-3 cursor-pointer hover:text-orange-600 transition-colors"
+                  className="text-lg sm:text-xl font-bold text-gray-900 mb-2 sm:mb-3 cursor-pointer hover:text-orange-600 transition-colors"
                   onClick={() => setSelectedWork(work)}
                 >
                   {work.title}
                 </h3>
-                <p className="text-gray-600 mb-6 leading-relaxed flex-grow">
+                <p className="text-sm sm:text-base text-gray-600 mb-5 sm:mb-6 leading-relaxed flex-grow">
                   {getShortDescription(work.description)}
                 </p>
                 <div className="flex justify-between items-center mt-auto">
                    <button 
                     onClick={() => setSelectedWork(work)}
-                    className="px-5 py-2 bg-orange-600 text-white text-sm font-bold rounded-full hover:bg-orange-700 transition-all shadow-md active:scale-95"
+                    className="min-h-[42px] px-5 py-2 bg-orange-600 text-white text-sm font-bold rounded-full hover:bg-orange-700 transition-all shadow-md active:scale-95"
                    >
                      Read More
                    </button>

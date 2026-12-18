@@ -22,16 +22,16 @@ const AccordionItem: React.FC<{
     <div className={`border rounded-lg mb-2 overflow-hidden ${depth === 0 ? 'border-orange-200 shadow-sm' : 'border-gray-100'}`}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full flex justify-between items-center px-4 py-3 text-left transition-all ${
+        className={`w-full min-h-[46px] flex justify-between items-center px-3.5 sm:px-4 py-3 text-left transition-all ${
           depth === 0 
             ? 'bg-orange-600 text-white font-black uppercase tracking-widest hover:bg-orange-700' 
             : 'bg-white text-gray-800 font-bold hover:bg-gray-50'
         }`}
       >
-        <span className={depth === 0 ? 'text-xs sm:text-sm' : 'text-[11px] sm:text-xs'}>{title}</span>
+        <span className={depth === 0 ? 'text-xs sm:text-sm' : 'text-xs'}>{title}</span>
         <svg
           xmlns="http://www.w3.org/2000/svg"
-          className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -40,7 +40,7 @@ const AccordionItem: React.FC<{
         </svg>
       </button>
       {isOpen && (
-        <div className={`p-4 ${depth === 0 ? 'bg-orange-50/30' : 'bg-white'}`}>
+        <div className={`p-3 sm:p-4 ${depth === 0 ? 'bg-orange-50/30' : 'bg-white'}`}>
           {children}
         </div>
       )}
@@ -215,20 +215,20 @@ const AccountingPage: React.FC = () => {
   }, [dynamicRecords, currentStatus]);
 
   return (
-    <div className="animate-fadeIn py-16 px-4 bg-gray-50 min-h-screen">
+    <div className="animate-fadeIn py-8 sm:py-16 px-3 sm:px-4 bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-16">
-          <h1 className="text-4xl md:text-6xl font-black text-gray-900 mb-6 uppercase tracking-widest font-poppins">
+        <div className="text-center mb-8 sm:mb-16">
+          <h1 className="text-3xl sm:text-4xl md:text-6xl font-black text-gray-900 mb-4 sm:mb-6 uppercase tracking-wider sm:tracking-widest font-poppins">
             Village <span className="text-orange-600">Financials</span>
           </h1>
-          <div className="w-32 h-2 bg-orange-600 mx-auto rounded-full mb-8"></div>
-          <p className="text-xl text-gray-500 font-bold max-w-2xl mx-auto uppercase tracking-tighter">
-            Real-time Transparency & Accountability
+          <div className="w-24 sm:w-32 h-1.5 sm:h-2 bg-orange-600 mx-auto rounded-full mb-5 sm:mb-8"></div>
+          <p className="text-sm sm:text-xl text-gray-500 font-bold max-w-2xl mx-auto uppercase tracking-tight">
+            Real-time Transparency &amp; Accountability
           </p>
         </div>
 
         {/* Integration Status Notice & Setup Helper */}
-        <div className="max-w-4xl mx-auto mb-8 bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="max-w-4xl mx-auto mb-6 sm:mb-8 bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <span className={`flex h-3 w-3 relative flex-shrink-0`}>
               <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isLiveConnected ? 'bg-green-400' : 'bg-orange-400'} opacity-75`}></span>
@@ -249,7 +249,7 @@ const AccountingPage: React.FC = () => {
             <button
               onClick={handleManualSync}
               disabled={isRefreshing || loading}
-              className="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
+              className="w-full sm:w-auto min-h-[42px] px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
             >
               <svg className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -261,10 +261,10 @@ const AccountingPage: React.FC = () => {
 
         {/* Recent Transactions Section (Only Current Month) */}
         {!loading && recentTransactions.length > 0 && (
-          <div className="mb-16 animate-fadeIn">
-            <div className="flex items-center justify-between mb-8">
-              <h2 className="text-2xl font-black text-gray-800 uppercase tracking-widest flex items-center">
-                <span className="relative flex h-3 w-3 mr-4">
+          <div className="mb-10 sm:mb-16 animate-fadeIn">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-8">
+              <h2 className="text-lg sm:text-2xl font-black text-gray-800 uppercase tracking-wider sm:tracking-widest flex items-center">
+                <span className="relative flex h-3 w-3 mr-3 sm:mr-4">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-600"></span>
                 </span>
@@ -275,9 +275,9 @@ const AccountingPage: React.FC = () => {
               </span>
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
               {recentTransactions.map((rec, idx) => (
-                <div key={idx} className={`bg-white p-6 rounded-[32px] border-l-8 shadow-xl hover:shadow-2xl transition-all border-orange-50 ${rec.Type === 'Income' ? 'border-l-green-500' : 'border-l-red-500'}`}>
+                <div key={idx} className={`bg-white p-5 sm:p-6 rounded-2xl sm:rounded-[28px] border-l-8 shadow-lg hover:shadow-2xl transition-all border-orange-50 ${rec.Type === 'Income' ? 'border-l-green-500' : 'border-l-red-500'}`}>
                   <div className="flex justify-between items-start mb-4">
                     <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{rec.Month} {rec.FinancialYear}</span>
                     <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${rec.Type === 'Income' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
@@ -400,15 +400,15 @@ const AccountingPage: React.FC = () => {
         </div>
 
         {/* Footer Info */}
-        <div className="max-w-4xl mx-auto mt-16 p-8 bg-gray-900 rounded-[40px] text-white shadow-2xl relative overflow-hidden">
+        <div className="max-w-4xl mx-auto mt-10 sm:mt-16 p-5 sm:p-8 bg-gray-900 rounded-2xl sm:rounded-[36px] text-white shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-orange-600 rounded-full -mr-16 -mt-16 blur-3xl opacity-20"></div>
-          <h3 className="text-xl font-black uppercase tracking-widest mb-4">Financial Accountability Notice</h3>
-          <p className="text-gray-400 text-sm leading-relaxed font-medium">
+          <h3 className="text-lg sm:text-xl font-black uppercase tracking-wider sm:tracking-widest mb-3 sm:mb-4">Financial Accountability Notice</h3>
+          <p className="text-gray-300 text-xs sm:text-sm leading-relaxed font-medium">
             All data displayed here is sourced from official e-GramSwaraj portals and verified by the PHDY volunteer team. We strive for 100% accuracy in financial reporting to ensure our village resources are utilized effectively for the benefit of all residents.
           </p>
-          <div className="mt-8 flex flex-wrap gap-4">
-            <div className="px-4 py-2 bg-white/5 rounded-xl border border-white/10 text-[10px] font-black uppercase tracking-widest">e-GramSwaraj Certified</div>
-            <div className="px-4 py-2 bg-white/5 rounded-xl border border-white/10 text-[10px] font-black uppercase tracking-widest">Audit Ready</div>
+          <div className="mt-6 sm:mt-8 flex flex-wrap gap-3">
+            <div className="px-3.5 py-2 bg-white/5 rounded-xl border border-white/10 text-[10px] font-black uppercase tracking-widest">e-GramSwaraj Certified</div>
+            <div className="px-3.5 py-2 bg-white/5 rounded-xl border border-white/10 text-[10px] font-black uppercase tracking-widest">Audit Ready</div>
           </div>
         </div>
       </div>

@@ -1255,7 +1255,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
   }
 
   return (
-    <div className="animate-fadeIn min-h-screen bg-slate-50 pb-20">
+    <div className="animate-fadeIn min-h-screen bg-slate-50 pb-24 lg:pb-20">
       <CameraModal
         isOpen={isCameraModalOpen}
         onClose={() => setIsCameraModalOpen(false)}
@@ -1263,25 +1263,25 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       />
 
       {/* Top Banner Header */}
-      <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-10 pb-16 px-4 border-b border-orange-500/30">
+      <div className="bg-gradient-to-r from-orange-700 via-orange-600 to-amber-600 text-white pt-6 pb-12 sm:pt-10 sm:pb-16 px-3 sm:px-4 border-b border-orange-500/30">
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 sm:gap-6">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 rounded-md text-white text-xs font-bold uppercase tracking-wider mb-3 border border-white/20">
+              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 rounded-md text-white text-[11px] sm:text-xs font-bold uppercase tracking-wider mb-2.5 sm:mb-3 border border-white/20">
                 <Building2 className="w-3.5 h-3.5 text-amber-200" />
                 <span>PHDY Internal Portal</span>
               </div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
                 Pedda Harivanam Youth Internal
               </h1>
-              <p className="mt-1.5 text-orange-100 text-sm max-w-2xl leading-relaxed">
+              <p className="mt-1.5 text-orange-100 text-xs sm:text-sm max-w-2xl leading-relaxed">
                 {canAccessFunds
                   ? 'Real-time Supabase accounting ledger, member contributions, withdrawal bills, resolutions, and village asset registers.'
                   : 'Verified member portal for executive resolutions, community assets, and governance rules.'}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Profile Chip */}
               <div className="flex items-center gap-2.5 bg-white/15 rounded-xl p-1.5 pr-3 border border-white/20">
                 <div
@@ -1317,7 +1317,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                       {isAdmin ? 'Administrator' : (userProfile?.role || 'Verified Member')}
                     </span>
                   </div>
-                  <span className="text-xs font-semibold text-white truncate max-w-[160px] block" title={loggedInUser?.email || authUser?.email || ''}>
+                  <span className="text-xs font-semibold text-white truncate max-w-[150px] sm:max-w-[160px] block" title={loggedInUser?.email || authUser?.email || ''}>
                     {userProfile?.name || authMembership?.full_name || authProfile?.full_name || loggedInUser?.email || authUser?.email}
                   </span>
                 </div>
@@ -1327,7 +1327,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 <button
                   onClick={() => fetchAllAccountingData(true)}
                   disabled={isSyncing}
-                  className="px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 min-h-[40px] bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>{isSyncing ? 'Syncing...' : 'Sync DB'}</span>
@@ -1337,7 +1337,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               {canManageFunds && (
                 <button
                   onClick={() => openAddTransactionModal()}
-                  className="px-4 py-2 bg-white text-orange-700 hover:bg-orange-50 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
+                  className="px-4 py-2 min-h-[40px] bg-white text-orange-700 hover:bg-orange-50 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Record Entry</span>
@@ -1347,7 +1347,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className="px-3 py-2 bg-white/10 hover:bg-red-600/80 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3 py-2 min-h-[40px] bg-white/10 hover:bg-red-600/80 text-white text-xs font-bold rounded-xl border border-white/20 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
@@ -1359,33 +1359,33 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
       </div>
 
       {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 -mt-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 -mt-6 sm:-mt-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
           {/* Sidebar */}
-          <aside className="lg:col-span-3 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm sticky top-24 z-10">
-            <div className="pb-3 mb-3 border-b border-slate-100">
+          <aside className="lg:col-span-3 bg-white rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-sm lg:sticky lg:top-24 z-10">
+            <div className="hidden lg:block pb-3 mb-3 border-b border-slate-100">
               <h2 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
                 Internal Sections
               </h2>
             </div>
 
-            <nav className="space-y-1.5">
+            <nav className="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
               {/* PHDY Funds — Strictly visible to Admin ONLY */}
               {canAccessFunds && (
                 <button
                   onClick={() => setActiveSubsection('funds')}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
+                  className={`lg:w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 ${
                     activeSubsection === 'funds'
                       ? 'bg-orange-600 text-white'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      : 'text-slate-700 bg-slate-50 lg:bg-transparent hover:bg-slate-100'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Wallet className="w-4 h-4" />
+                  <div className="flex items-center gap-2">
+                    <Wallet className="w-4 h-4 shrink-0" />
                     <span>PHDY Funds</span>
                   </div>
                   <span
-                    className={`text-[10px] font-bold uppercase tracking-wider ${
+                    className={`hidden lg:inline text-[10px] font-bold uppercase tracking-wider ${
                       activeSubsection === 'funds' ? 'text-orange-100' : 'text-emerald-700'
                     }`}
                   >
@@ -1396,25 +1396,25 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
               <button
                 onClick={() => onNavigate('finance')}
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm text-orange-700 bg-orange-50 hover:bg-orange-100 transition-colors"
+                className="lg:w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl font-bold text-xs sm:text-sm text-orange-700 bg-orange-50 hover:bg-orange-100 transition-colors whitespace-nowrap shrink-0"
               >
-                <div className="flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>PHDY Finance Module</span>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>PHDY Finance</span>
                 </div>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </button>
 
               <button
                 onClick={() => setActiveSubsection('resolutions')}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
+                className={`lg:w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 ${
                   activeSubsection === 'resolutions'
                     ? 'bg-orange-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    : 'text-slate-700 bg-slate-50 lg:bg-transparent hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4" />
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 shrink-0" />
                   <span>Resolutions</span>
                 </div>
                 <span
@@ -1428,14 +1428,14 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
               <button
                 onClick={() => setActiveSubsection('assets')}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
+                className={`lg:w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 ${
                   activeSubsection === 'assets'
                     ? 'bg-orange-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    : 'text-slate-700 bg-slate-50 lg:bg-transparent hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <Layers className="w-4 h-4" />
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 shrink-0" />
                   <span>Assets &amp; Kits</span>
                 </div>
                 <span
@@ -1449,14 +1449,14 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
               <button
                 onClick={() => setActiveSubsection('guidelines')}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-sm transition-colors ${
+                className={`lg:w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 ${
                   activeSubsection === 'guidelines'
                     ? 'bg-orange-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    : 'text-slate-700 bg-slate-50 lg:bg-transparent hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4" />
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 shrink-0" />
                   <span>Rules &amp; Roles</span>
                 </div>
               </button>
@@ -1464,7 +1464,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
             {/* Quick Treasury Summary — Admin ONLY */}
             {canAccessFunds && (
-              <div className="mt-5 pt-4 border-t border-slate-100">
+              <div className="hidden lg:block mt-5 pt-4 border-t border-slate-100">
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                   <span>Net Cash Balance</span>
                   <span className="text-emerald-700 font-semibold">
@@ -1492,7 +1492,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             )}
 
             {isAdmin && (
-              <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+              <div className="hidden lg:block mt-4 pt-3 border-t border-slate-100 text-center">
                 <button
                   onClick={() => onNavigate('admin')}
                   className="text-xs text-orange-600 font-bold hover:underline"
@@ -1548,15 +1548,15 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 )}
 
                 {/* 4 KPI Summary Strip */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                  <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Total Contributed
                       </span>
-                      <ArrowDownRight className="w-4 h-4 text-emerald-600" />
+                      <ArrowDownRight className="w-4 h-4 text-emerald-600 shrink-0" />
                     </div>
-                    <div className="text-2xl font-black text-emerald-700 font-mono tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-2xl font-black text-emerald-700 font-mono tabular-nums tracking-tight break-all">
                       {formatINR(totalInflow)}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
@@ -1564,14 +1564,14 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Total Withdrawn
                       </span>
-                      <ArrowUpRight className="w-4 h-4 text-rose-600" />
+                      <ArrowUpRight className="w-4 h-4 text-rose-600 shrink-0" />
                     </div>
-                    <div className="text-2xl font-black text-rose-700 font-mono tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-2xl font-black text-rose-700 font-mono tabular-nums tracking-tight break-all">
                       {formatINR(totalOutflow)}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
@@ -1579,14 +1579,14 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Net Cash Reserve
                       </span>
-                      <Wallet className="w-4 h-4 text-orange-600" />
+                      <Wallet className="w-4 h-4 text-orange-600 shrink-0" />
                     </div>
-                    <div className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight break-all">
                       {formatINR(netBalance)}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
@@ -1594,14 +1594,14 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-5 border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Audit Coverage
                       </span>
-                      <FileCheck2 className="w-4 h-4 text-slate-600" />
+                      <FileCheck2 className="w-4 h-4 text-slate-600 shrink-0" />
                     </div>
-                    <div className="text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-2xl font-black text-slate-900 font-mono tabular-nums tracking-tight">
                       {withdrawalsWithBillCount}/{withdrawalsCount}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
@@ -1611,11 +1611,11 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 </div>
 
                 {/* Accounting Ledger Container */}
-                <div className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div className="bg-white rounded-2xl p-4 sm:p-5 md:p-6 border border-slate-200">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 sm:pb-5 border-b border-slate-100">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                        <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                           PHDY Accounting &amp; Contributions
                         </h2>
                         <span className="text-xs text-slate-500 font-medium">
@@ -1627,10 +1627,10 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
                       <button
                         onClick={handleExportCSV}
-                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 min-h-[40px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export CSV</span>
@@ -1638,7 +1638,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
                       <button
                         onClick={() => openAddTransactionModal({ type: 'Debit' })}
-                        className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 min-h-[40px] bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <ArrowUpRight className="w-3.5 h-3.5" />
                         <span>Record Withdrawal</span>
@@ -1646,7 +1646,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
                       <button
                         onClick={() => openAddTransactionModal({ type: 'Credit' })}
-                        className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 min-h-[40px] bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add Entry</span>
@@ -1655,7 +1655,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                   </div>
 
                   {/* Sub-Navigation Tabs */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-4 pb-5 border-b border-slate-100">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-4 pb-4 sm:pb-5 border-b border-slate-100">
                     {[
                       { id: 'transactions', label: `Account Cashbook (${filteredFunds.length})` },
                       { id: 'withdrawals', label: `Withdrawals, Bills & Resolutions (${withdrawalsList.length})` },
@@ -1665,7 +1665,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                       <button
                         key={tab.id}
                         onClick={() => setFundViewTab(tab.id as FundsTab)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                           fundViewTab === tab.id
                             ? 'bg-slate-900 text-white'
                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
@@ -2241,10 +2241,10 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
             {/* SUBSECTION 2: RESOLUTIONS & MINUTES */}
             {activeSubsection === 'resolutions' && (
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+              <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                   <div>
-                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                       PHDY Executive Resolutions &amp; Minutes
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -2254,7 +2254,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                   {isAdmin && (
                     <button
                       onClick={() => setIsAddResolutionOpen(true)}
-                      className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="w-full sm:w-auto px-3.5 py-2 min-h-[40px] bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Resolution</span>
@@ -2307,7 +2307,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                                 purpose: res.title
                               })
                             }
-                            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 rounded-lg text-xs font-bold whitespace-nowrap shrink-0"
+                            className="w-full md:w-auto px-3 py-2 min-h-[40px] bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 text-center"
                           >
                             Log Withdrawal for Resolution
                           </button>
@@ -2321,9 +2321,9 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
             {/* SUBSECTION 3: ASSETS & EQUIPMENT INVENTORY */}
             {activeSubsection === 'assets' && (
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+              <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 space-y-5">
                 <div className="pb-4 border-b border-slate-100">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                     Youth Asset &amp; Equipment Inventory
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -2331,7 +2331,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   {PHDY_INTERNAL_ASSETS.map((asset) => (
                     <div
                       key={asset.id}
@@ -2358,9 +2358,9 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
             {/* SUBSECTION 4: RULES & ROLES */}
             {activeSubsection === 'guidelines' && (
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-5">
+              <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 space-y-5">
                 <div className="pb-4 border-b border-slate-100">
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                     PHDY Internal Constitution &amp; Roles
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
@@ -2396,11 +2396,11 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
       {/* MODAL: ADD / EDIT TRANSACTION */}
       {isAddModalOpen && canManageFunds && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsAddModalOpen(false)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 text-slate-400 hover:text-slate-700"
             >
               <X className="w-5 h-5" />
             </button>
@@ -2642,18 +2642,18 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 />
               </div>
 
-              <div className="pt-3 flex justify-end gap-2.5 border-t border-slate-100">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
+                  className="px-4 py-2.5 min-h-[42px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={formSubmitting}
-                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
+                  className="px-5 py-2.5 min-h-[42px] bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
                 >
                   {formSubmitting ? (
                     <>
@@ -2672,16 +2672,16 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
       {/* MODAL: ADD RESOLUTION */}
       {isAddResolutionOpen && isAdmin && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 relative">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsAddResolutionOpen(false)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 text-slate-400 hover:text-slate-700"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-black text-slate-900 mb-1">Add PHDY Resolution</h3>
+            <h3 className="text-lg font-black text-slate-900 mb-1 pr-8">Add PHDY Resolution</h3>
             <p className="text-xs text-slate-500 mb-4">
               Resolutions saved here can be linked directly to fund withdrawals.
             </p>
@@ -2693,7 +2693,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
             )}
 
             <form onSubmit={handleAddResolutionSubmit} className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Resolution ID
@@ -2736,7 +2736,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Approved Budget (₹)
@@ -2782,18 +2782,18 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsAddResolutionOpen(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs"
+                  className="px-4 py-2.5 min-h-[42px] bg-slate-100 text-slate-700 font-bold rounded-xl text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={resolutionSubmitting}
-                  className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl text-xs"
+                  className="px-5 py-2.5 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl text-xs"
                 >
                   {resolutionSubmitting ? 'Saving...' : 'Save Resolution'}
                 </button>
@@ -2805,15 +2805,15 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
 
       {/* MODAL: BILL / VOUCHER PREVIEW */}
       {previewBillTxn && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 relative max-h-[90vh] flex flex-col">
             <button
               onClick={() => setPreviewBillTxn(null)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-700"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 text-slate-400 hover:text-slate-700"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="mb-4 pr-8">
+            <div className="mb-3 sm:mb-4 pr-8">
               <div className="font-mono text-xs font-bold text-orange-700">
                 {previewBillTxn.voucherNo || previewBillTxn.id} · {previewBillTxn.date}
               </div>
@@ -2825,19 +2825,19 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               </p>
             </div>
 
-            <div className="flex-1 overflow-auto bg-slate-100 rounded-xl border border-slate-200 p-3 flex items-center justify-center min-h-[260px]">
+            <div className="flex-1 overflow-auto bg-slate-100 rounded-xl border border-slate-200 p-2.5 sm:p-3 flex items-center justify-center min-h-[220px]">
               {previewBillTxn.receiptUrl && isSafeHttpUrl(previewBillTxn.receiptUrl) ? (
                 previewBillTxn.receiptUrl.toLowerCase().endsWith('.pdf') ? (
                   <iframe
                     src={previewBillTxn.receiptUrl}
                     title="Bill PDF"
-                    className="w-full h-[420px] rounded-lg bg-white"
+                    className="w-full h-[50vh] min-h-[240px] sm:h-[420px] rounded-lg bg-white"
                   />
                 ) : (
                   <img
                     src={previewBillTxn.receiptUrl}
                     alt="Bill receipt"
-                    className="max-h-[420px] object-contain rounded-lg"
+                    className="max-h-[55vh] sm:max-h-[420px] object-contain rounded-lg"
                   />
                 )
               ) : (
@@ -2845,13 +2845,13 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               )}
             </div>
 
-            <div className="mt-4 flex justify-between items-center">
+            <div className="mt-4 flex flex-wrap justify-between items-center gap-2">
               {previewBillTxn.receiptUrl && isSafeHttpUrl(previewBillTxn.receiptUrl) ? (
                 <a
                   href={previewBillTxn.receiptUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:underline min-h-[38px]"
                 >
                   <span>Open Original File</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -2861,7 +2861,7 @@ const PHDYInternalPage: React.FC<PHDYInternalPageProps> = ({
               )}
               <button
                 onClick={() => setPreviewBillTxn(null)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold"
+                className="px-4 py-2 min-h-[40px] bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold"
               >
                 Close
               </button>

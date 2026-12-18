@@ -101,47 +101,47 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
   }, [authIsAdmin]);
 
   return (
-    <div className={`w-full ${isStandalonePage ? 'pt-24 pb-16 min-h-screen bg-slate-50' : 'py-12 bg-slate-50'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className={`w-full ${isStandalonePage ? 'pt-10 sm:pt-20 pb-12 min-h-screen bg-slate-50' : 'py-8 sm:py-12 bg-slate-50'}`}>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-100/80 border border-orange-200 text-orange-800 text-xs font-black uppercase tracking-wider mb-3 shadow-sm">
+        <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-100/80 border border-orange-200 text-orange-800 text-[11px] font-black uppercase tracking-wider mb-3 shadow-sm">
             <ShieldCheck className="w-4 h-4 text-orange-600" />
-            <span>Role-Based Access Control (RBAC) Architecture</span>
+            <span>Role-Based Access Control</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-gray-950 tracking-tight">
+          <h2 className="text-2xl sm:text-4xl font-black text-gray-950 tracking-tight">
             Multi-Tier Dashboard Access Control
           </h2>
-          <p className="mt-3 text-sm sm:text-base text-gray-600 leading-relaxed">
+          <p className="mt-2 sm:mt-3 text-xs sm:text-base text-gray-600 leading-relaxed">
             Experience our hierarchical, PostgreSQL Row-Level-Security (RLS) protected interface. 
             Features automatically unlock or restrict based on verified user roles and database permissions.
           </p>
         </div>
 
         {/* Interactive Role Simulator Bar */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-lg border border-gray-200 mb-8">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-lg border border-gray-200 mb-6 sm:mb-8">
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-orange-500" />
-                <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider">
-                  Live Role Simulator & Identity Inspector
+                <Sparkles className="w-5 h-5 text-orange-500 flex-shrink-0" />
+                <h3 className="text-xs sm:text-sm font-black text-gray-900 uppercase tracking-wider">
+                  Live Role Simulator &amp; Identity Inspector
                 </h3>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 Current Effective Role: <span className="font-bold text-orange-600 uppercase">{effectiveRole}</span>
-                {loggedInUser && simulationRole === 'actual' && ` (Logged in as ${loggedInUser.email})`}
+                {loggedInUser && simulationRole === 'actual' && ` (${loggedInUser.email})`}
               </p>
             </div>
 
-            {/* Role Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="text-xs font-semibold text-gray-400 mr-1 hidden sm:inline">Simulate Role:</span>
+            {/* Role Pills - Horizontal scroll on mobile */}
+            <div className="w-full lg:w-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+              <span className="text-xs font-semibold text-gray-400 mr-1 hidden sm:inline flex-shrink-0">Simulate Role:</span>
               
               <button
                 onClick={() => setSimulationRole('actual')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 ${
                   simulationRole === 'actual'
                     ? 'bg-slate-900 text-white shadow-md'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -152,7 +152,7 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
 
               <button
                 onClick={() => setSimulationRole('user')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 ${
                   simulationRole === 'user'
                     ? 'bg-blue-600 text-white shadow-md'
                     : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
@@ -163,7 +163,7 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
 
               <button
                 onClick={() => setSimulationRole('member')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 ${
                   simulationRole === 'member'
                     ? 'bg-emerald-600 text-white shadow-md'
                     : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -174,7 +174,7 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
 
               <button
                 onClick={() => setSimulationRole('admin')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 ${
                   simulationRole === 'admin'
                     ? 'bg-orange-600 text-white shadow-md'
                     : 'bg-orange-50 text-orange-700 hover:bg-orange-100'
@@ -187,11 +187,11 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
         </div>
 
         {/* View Navigation Tabs */}
-        <div className="flex items-center justify-between border-b border-gray-200 mb-6">
-          <div className="flex space-x-2 sm:space-x-4">
+        <div className="border-b border-gray-200 mb-6 overflow-x-auto no-scrollbar">
+          <div className="flex space-x-4 min-w-max">
             <button
               onClick={() => setActiveTab('tiers')}
-              className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
+              className={`min-h-[44px] pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
                 activeTab === 'tiers'
                   ? 'border-orange-600 text-orange-600'
                   : 'border-transparent text-gray-500 hover:text-gray-900'
@@ -202,18 +202,18 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
             </button>
             <button
               onClick={() => setActiveTab('architecture')}
-              className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
+              className={`min-h-[44px] pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
                 activeTab === 'architecture'
                   ? 'border-orange-600 text-orange-600'
                   : 'border-transparent text-gray-500 hover:text-gray-900'
               }`}
             >
               <Code2 className="w-4 h-4" />
-              <span>Guard Code & Flow</span>
+              <span>Guard Code &amp; Flow</span>
             </button>
             <button
               onClick={() => setActiveTab('matrix')}
-              className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
+              className={`min-h-[44px] pb-3 text-xs sm:text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
                 activeTab === 'matrix'
                   ? 'border-orange-600 text-orange-600'
                   : 'border-transparent text-gray-500 hover:text-gray-900'
@@ -634,11 +634,11 @@ export const MultiTierDashboard: React.FC<MultiTierDashboardProps> = ({
 
                     {/* Fast Navigation to Full Admin Portal */}
                     {onNavigate && (
-                      <div className="pt-4 border-t border-gray-100 flex justify-between items-center">
+                      <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <p className="text-xs text-gray-500">Need full access to the database tables, ledger, or system logs?</p>
                         <button
                           onClick={() => onNavigate('admin')}
-                          className="px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md"
+                          className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
                         >
                           <span>Open Full Admin Portal</span>
                           <ArrowRight className="w-3.5 h-3.5" />

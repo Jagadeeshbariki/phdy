@@ -18,6 +18,7 @@ import { MyMembershipPage } from './pages/MyMembershipPage';
 import { UserProfilePage } from './pages/UserProfilePage';
 import FinancePage from './pages/FinancePage';
 import Footer from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { SupabaseConnectionTester } from './components/SupabaseConnectionTester';
 
 export type Page = 
@@ -242,7 +243,7 @@ const AppContent: React.FC = () => {
         onLogout={onLogout} 
       />
       
-      <main className="flex-grow pt-20">
+      <main className="flex-grow pt-[54px] lg:pt-20 pb-4 lg:pb-0">
         {renderPage()}
       </main>
 
@@ -253,6 +254,8 @@ const AppContent: React.FC = () => {
           if (isAdmin) setIsSupabaseTesterOpen(true);
         }}
       />
+
+      <MobileBottomNav currentPage={currentPage} onNavClick={navigateTo} />
 
       {isAdmin && (
         <SupabaseConnectionTester 
