@@ -6,6 +6,7 @@ import {
   getFinancialYearRangeLabel,
   getIndianFinancialYear,
   getLocalDateISO,
+  getMonthNameFromDate,
 } from '../../services/financeService';
 import { ExpenseTransaction, FinanceRole, PaymentMode } from '../../types/finance';
 import { formatDateIN, formatINR } from '../../utils/financeExports';
@@ -1000,16 +1001,39 @@ export const ApprovalManagementView: React.FC<ApprovalProps> = ({ bundle, role, 
             const isDualItem = dualEnabled && inc.amount >= threshold;
             const waitingSecondByOther = Boolean(isDualItem && stage1 && stage1.actorId === userId);
             const canAct = isFinanceAdmin && !isSelf && !waitingSecondByOther;
+            const contributionMonth =
+              inc.contribution_month?.trim() || getMonthNameFromDate(inc.transaction_date);
             return (
               <div key={inc.id} className="py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="font-semibold text-slate-900">
-                    {inc.receipt_number} · {inc.payer_display_name} · {inc.fund_name}
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-900">
+                    <span className="font-mono text-slate-700">{inc.receipt_number}</span>
+                    <span className="text-slate-300">·</span>
+                    <span>{inc.is_member_contribution ? 'Member Contribution' : 'Donation'}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-700">{inc.fund_name}</span>
                     {isDualItem && (
-                      <span className="ml-2 text-[11px] text-blue-700 font-semibold">
+                      <span className="text-[11px] text-blue-700 font-semibold">
                         ({stage1 ? `Stage 1 by ${stage1.actorName} — Needs 2nd Approver` : 'Dual Approval Required'})
                       </span>
                     )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
+                    <span>
+                      <span className="text-slate-500">Contributor:</span>{' '}
+                      <strong className="text-slate-900">{inc.payer_display_name || '—'}</strong>
+                    </span>
+                    <span>
+                      <span className="text-slate-500">Contribution Month:</span>{' '}
+                      <strong className="text-orange-700">
+                        {contributionMonth || '—'}
+                        {inc.financial_year ? ` (FY ${inc.financial_year})` : ''}
+                      </strong>
+                    </span>
+                    <span>
+                      <span className="text-slate-500">Date Received:</span>{' '}
+                      <span className="font-medium text-slate-800">{formatDateIN(inc.transaction_date)}</span>
+                    </span>
                   </div>
                   <div className="text-slate-600">
                     {inc.purpose} · {inc.payment_mode}

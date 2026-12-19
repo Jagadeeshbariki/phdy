@@ -1648,6 +1648,34 @@ BEGIN
 END;
 $$;
 
+-- Helper: treat generic non-UTR placeholder values (e.g., Cash, N/A, UPI, -, 0) as NULL
+CREATE OR REPLACE FUNCTION public.finance_normalize_payment_ref(p_ref TEXT)
+RETURNS TEXT
+IMMUTABLE
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_trimmed TEXT := TRIM(COALESCE(p_ref, ''));
+    v_norm TEXT;
+BEGIN
+    IF v_trimmed = '' OR v_trimmed ~ '^[0\-_./\s]+$' THEN
+        RETURN NULL;
+    END IF;
+    v_norm := REGEXP_REPLACE(LOWER(v_trimmed), '\s+', ' ', 'g');
+    IF v_norm = ANY (ARRAY[
+        'na', 'n/a', 'n.a', 'n.a.', 'nil', 'none', 'null', 'no', 'noref', 'no ref', 'no utr',
+        'not available', 'not applicable', 'pending', 'unknown', 'blank', 'empty',
+        'cash', 'by cash', 'in cash', 'cash paid', 'cash payment', 'hand', 'by hand',
+        'direct', 'self', 'offline', 'upi', 'online', 'bank', 'bank transfer',
+        'neft', 'rtgs', 'imps', 'cheque', 'check', 'gpay', 'google pay', 'googlepay',
+        'phonepe', 'phone pe', 'paytm', 'bhim', 'other', 'test', 'same', 'paid', 'done', 'ok', 'yes'
+    ]) THEN
+        RETURN NULL;
+    END IF;
+    RETURN v_trimmed;
+END;
+$$;
+
 -- Atomic RPC 7: Create Income / Donation Entry (guarantees profile, donor, receipt, approval queue & audit)
 CREATE OR REPLACE FUNCTION public.finance_create_income_entry(
     p_transaction_date DATE,
@@ -1678,8 +1706,8 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_uid UUID := auth.uid();
-    v_clean_ref TEXT := NULLIF(TRIM(COALESCE(p_payment_reference, '')), '');
-    v_dup_receipt TEXT;
+    v_clean_ref TEXT := public.finance_normalize_payment_ref(p_payment_reference);
+    v_dup RECORD;
     v_fin_year TEXT;
     v_yr_num INTEGER;
     v_mo_num INTEGER;
@@ -1707,13 +1735,15 @@ BEGIN
     PERFORM public.finance_ensure_caller_profile();
 
     IF v_clean_ref IS NOT NULL THEN
-        SELECT receipt_number INTO v_dup_receipt
+        SELECT receipt_number, payer_display_name, amount, transaction_date
+        INTO v_dup
         FROM public.income_transactions
         WHERE LOWER(TRIM(payment_reference)) = LOWER(v_clean_ref)
           AND approval_status NOT IN ('rejected', 'cancelled')
         LIMIT 1;
-        IF v_dup_receipt IS NOT NULL THEN
-            RAISE EXCEPTION 'Duplicate payment reference detected (already recorded on Receipt %).', v_dup_receipt;
+        IF v_dup.receipt_number IS NOT NULL THEN
+            RAISE EXCEPTION 'Duplicate payment reference detected (already recorded on Receipt % for %, Rs. % on %). Leave UTR blank for Cash/no UTR or add a unique suffix.',
+                v_dup.receipt_number, v_dup.payer_display_name, v_dup.amount, v_dup.transaction_date;
         END IF;
     END IF;
 
@@ -2415,6 +2445,12 @@ BEGIN
     UPDATE public.journal_entries
     SET financial_year = public.finance_fy_for_date(entry_date)
     WHERE financial_year IS DISTINCT FROM public.finance_fy_for_date(entry_date);
+
+    -- Clear generic non-UTR placeholder references (Cash, N/A, UPI, -, 0, etc.) so they never block future entries
+    UPDATE public.income_transactions
+    SET payment_reference = NULL
+    WHERE payment_reference IS NOT NULL
+      AND public.finance_normalize_payment_ref(payment_reference) IS NULL;
 
     PERFORM set_config('phdy.finance_rpc', '0', true);
 END $$;

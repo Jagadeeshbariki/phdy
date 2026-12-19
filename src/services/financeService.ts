@@ -115,6 +115,74 @@ export const formatFinanceError = (err: any, fallback = 'Operation failed.'): st
   return msg || fallback;
 };
 
+const GENERIC_PAYMENT_REFS = new Set([
+  'na',
+  'n/a',
+  'n.a',
+  'n.a.',
+  'nil',
+  'none',
+  'null',
+  'no',
+  'noref',
+  'no ref',
+  'no utr',
+  'not available',
+  'not applicable',
+  'pending',
+  'unknown',
+  'blank',
+  'empty',
+  'cash',
+  'by cash',
+  'in cash',
+  'cash paid',
+  'cash payment',
+  'hand',
+  'by hand',
+  'direct',
+  'self',
+  'offline',
+  'upi',
+  'online',
+  'bank',
+  'bank transfer',
+  'neft',
+  'rtgs',
+  'imps',
+  'cheque',
+  'check',
+  'gpay',
+  'google pay',
+  'googlepay',
+  'phonepe',
+  'phone pe',
+  'paytm',
+  'bhim',
+  'other',
+  'test',
+  'same',
+  'paid',
+  'done',
+  'ok',
+  'yes',
+]);
+
+export const isGenericPaymentReference = (ref?: string | null): boolean => {
+  const trimmed = String(ref ?? '').trim();
+  if (!trimmed) return false;
+  if (/^[0\-_./\s]+$/.test(trimmed)) return true;
+  const collapsed = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  return GENERIC_PAYMENT_REFS.has(collapsed);
+};
+
+export const normalizePaymentReference = (ref?: string | null): string => {
+  const trimmed = String(ref ?? '').trim();
+  if (!trimmed) return '';
+  if (isGenericPaymentReference(trimmed)) return '';
+  return trimmed;
+};
+
 export const financeService = {
   async checkSchemaReady(): Promise<{ ready: boolean; error?: string }> {
     if (!isSupabaseConfigured()) return { ready: false, error: 'Supabase not configured' };
@@ -565,7 +633,7 @@ export const financeService = {
     attachmentFile?: File | null;
     fyStartMonth?: number;
   }): Promise<IncomeTransaction> {
-    const cleanRef = params.payment_reference?.trim() || '';
+    const cleanRef = normalizePaymentReference(params.payment_reference);
 
     // 1. Prefer atomic SECURITY DEFINER RPC (handles profile check, donor creation, receipt, approval queue & audit)
     const { data: rpcRow, error: rpcErr } = await supabase.rpc('finance_create_income_entry', {
@@ -608,6 +676,25 @@ export const financeService = {
     }
 
     if (rpcErr && !isMissingRpcError(rpcErr)) {
+      const rawMsg = String(rpcErr?.message || '');
+      if (
+        cleanRef &&
+        (rawMsg.toLowerCase().includes('duplicate payment reference') ||
+          String(rpcErr?.code || '') === '23505')
+      ) {
+        const { data: dup } = await supabase
+          .from('income_transactions')
+          .select('receipt_number, payer_display_name, amount, transaction_date')
+          .ilike('payment_reference', cleanRef)
+          .not('approval_status', 'in', '("rejected","cancelled")')
+          .limit(1)
+          .maybeSingle();
+        if (dup) {
+          throw new Error(
+            `Duplicate payment reference detected (already recorded on Receipt ${dup.receipt_number} for ${dup.payer_display_name}, ₹${Number(dup.amount).toLocaleString('en-IN')} on ${dup.transaction_date}). Leave UTR blank for Cash/no UTR or add a unique suffix.`
+          );
+        }
+      }
       throw new Error(formatFinanceError(rpcErr, 'Failed to save income record.'));
     }
 
@@ -615,12 +702,15 @@ export const financeService = {
     if (cleanRef) {
       const { data: dup } = await supabase
         .from('income_transactions')
-        .select('id, receipt_number')
+        .select('id, receipt_number, payer_display_name, amount, transaction_date')
         .ilike('payment_reference', cleanRef)
         .not('approval_status', 'in', '("rejected","cancelled")')
+        .limit(1)
         .maybeSingle();
       if (dup) {
-        throw new Error(`Duplicate payment reference detected (already recorded on Receipt ${dup.receipt_number}).`);
+        throw new Error(
+          `Duplicate payment reference detected (already recorded on Receipt ${dup.receipt_number} for ${dup.payer_display_name}, ₹${Number(dup.amount).toLocaleString('en-IN')} on ${dup.transaction_date}). Leave UTR blank for Cash/no UTR or add a unique suffix.`
+        );
       }
     }
 

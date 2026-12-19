@@ -8,6 +8,8 @@ import {
   getLocalDateISO,
   getMonthNameFromDate,
   getMonthSequenceForFY,
+  isGenericPaymentReference,
+  normalizePaymentReference,
 } from '../../services/financeService';
 import { FinanceRole, IncomeTransaction, PaymentMode } from '../../types/finance';
 import {
@@ -43,8 +45,9 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [attachFile, setAttachFile] = useState<File | null>(null);
+  const [formKey, setFormKey] = useState(0);
 
-  const [form, setForm] = useState({
+  const createInitialForm = () => ({
     transaction_date: getLocalDateISO(),
     fund_id: bundle.funds[1]?.id || bundle.funds[0]?.id || '',
     income_category_id: bundle.incomeCategories[0]?.id || '',
@@ -67,6 +70,15 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
     submitImmediately: true,
   });
 
+  const [form, setForm] = useState(createInitialForm);
+
+  const resetForm = () => {
+    setForm(createInitialForm());
+    setAttachFile(null);
+    setErrorMsg('');
+    setFormKey((k) => k + 1);
+  };
+
   const derivedFY = useMemo(
     () => getIndianFinancialYear(form.transaction_date, fyStartMonth),
     [form.transaction_date, fyStartMonth]
@@ -76,6 +88,39 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
     [derivedFY, fyStartMonth]
   );
   const isClosedDerivedFY = (bundle.settings?.closed_financial_years || []).includes(derivedFY);
+
+  const rawPaymentRef = form.payment_reference.trim();
+  const isGenericRef = useMemo(() => isGenericPaymentReference(rawPaymentRef), [rawPaymentRef]);
+  const normalizedPaymentRef = useMemo(() => normalizePaymentReference(rawPaymentRef), [rawPaymentRef]);
+
+  const duplicateRefMatch = useMemo(() => {
+    if (!normalizedPaymentRef) return null;
+    const needle = normalizedPaymentRef.toLowerCase();
+    return (
+      bundle.incomeTransactions.find(
+        (t) =>
+          t.approval_status !== 'rejected' &&
+          t.approval_status !== 'cancelled' &&
+          normalizePaymentReference(t.payment_reference).toLowerCase() === needle
+      ) || null
+    );
+  }, [bundle.incomeTransactions, normalizedPaymentRef]);
+
+  const suggestedSplitRef = useMemo(() => {
+    if (!normalizedPaymentRef || !duplicateRefMatch) return '';
+    const base = normalizedPaymentRef.replace(/-\d+$/, '');
+    const used = new Set(
+      bundle.incomeTransactions
+        .filter((t) => t.approval_status !== 'rejected' && t.approval_status !== 'cancelled')
+        .map((t) => normalizePaymentReference(t.payment_reference).toLowerCase())
+        .filter(Boolean)
+    );
+    let idx = 2;
+    while (used.has(`${base}-${idx}`.toLowerCase()) && idx < 50) {
+      idx += 1;
+    }
+    return `${base}-${idx}`;
+  }, [bundle.incomeTransactions, normalizedPaymentRef, duplicateRefMatch]);
 
   const donorLookup = useMemo(() => {
     const m = new Map<string, typeof bundle.donors[0]>();
@@ -110,12 +155,19 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
       setErrorMsg(`Financial Year ${derivedFY} is closed. Choose a Date Received in an open financial year.`);
       return;
     }
+    if (duplicateRefMatch) {
+      setErrorMsg(
+        `Duplicate payment reference detected (already recorded on Receipt ${duplicateRefMatch.receipt_number} for ${duplicateRefMatch.payer_display_name}, ${formatINR(duplicateRefMatch.amount)} on ${formatDateIN(duplicateRefMatch.transaction_date)}). Leave UTR blank for Cash/no UTR or use a unique suffix like ${suggestedSplitRef}.`
+      );
+      return;
+    }
     setBusy(true);
     try {
       const amt = Number(form.amount);
       if (!amt || amt <= 0) throw new Error('Amount must be greater than ₹0.');
       await financeService.createIncomeEntry({
         ...form,
+        payment_reference: normalizedPaymentRef,
         project_id: form.project_id || null,
         member_id: form.member_id || null,
         income_category_id: form.income_category_id || null,
@@ -130,19 +182,8 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
         setFyFilter(derivedFY);
         setPage(1);
       }
+      resetForm();
       setShowModal(false);
-      setAttachFile(null);
-      setForm((prev) => ({
-        ...prev,
-        payer_display_name: '',
-        donor_phone: '',
-        donor_email: '',
-        donor_org: '',
-        amount: '',
-        payment_reference: '',
-        purpose: '',
-        description: '',
-      }));
       await onRefresh();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to save income record.');
@@ -165,13 +206,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
           <button
             type="button"
             onClick={() => {
-              setErrorMsg('');
-              setForm((p) => ({
-                ...p,
-                fund_id: p.fund_id || bundle.funds[0]?.id || '',
-                income_category_id: p.income_category_id || bundle.incomeCategories[0]?.id || '',
-                deposit_bank_account_id: p.deposit_bank_account_id || bundle.bankAccounts[0]?.id || '',
-              }));
+              resetForm();
               setShowModal(true);
             }}
             className="w-full sm:w-auto justify-center px-4 py-2 min-h-[42px] bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
@@ -378,12 +413,38 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
             </div>
 
             {errorMsg && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
-                {errorMsg}
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium space-y-2">
+                <p>{errorMsg}</p>
+                {errorMsg.toLowerCase().includes('duplicate payment reference') && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, payment_reference: '' }));
+                        setErrorMsg('');
+                      }}
+                      className="px-2.5 py-1 rounded bg-white border border-rose-300 text-rose-700 font-semibold hover:bg-rose-100"
+                    >
+                      Clear UTR / Reference
+                    </button>
+                    {suggestedSplitRef && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, payment_reference: suggestedSplitRef }));
+                          setErrorMsg('');
+                        }}
+                        className="px-2.5 py-1 rounded bg-rose-700 text-white font-semibold hover:bg-rose-800"
+                      >
+                        Use {suggestedSplitRef}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            <form onSubmit={handleCreateIncome} className="space-y-3 text-xs">
+            <form key={formKey} onSubmit={handleCreateIncome} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="flex items-center gap-2 font-semibold text-slate-700">
                   <input
@@ -525,7 +586,11 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                   <label className="block font-semibold text-slate-600 mb-1">Payment Mode *</label>
                   <select
                     value={form.payment_mode}
-                    onChange={(e) => setForm({ ...form, payment_mode: e.target.value as PaymentMode })}
+                    onChange={(e) => {
+                      const nextMode = e.target.value as PaymentMode;
+                      setErrorMsg('');
+                      setForm({ ...form, payment_mode: nextMode });
+                    }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   >
                     <option value="UPI">UPI</option>
@@ -536,13 +601,61 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">UTR / Bank Reference</label>
+                  <label className="block font-semibold text-slate-600 mb-1">UTR / Bank Reference (Optional)</label>
                   <input
+                    autoComplete="off"
                     value={form.payment_reference}
-                    onChange={(e) => setForm({ ...form, payment_reference: e.target.value })}
-                    placeholder="Duplicate checked"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                    onChange={(e) => {
+                      if (errorMsg.toLowerCase().includes('duplicate payment reference')) setErrorMsg('');
+                      setForm({ ...form, payment_reference: e.target.value });
+                    }}
+                    placeholder={form.payment_mode === 'Cash' ? 'Leave blank for Cash' : 'Leave blank if no UTR'}
+                    className={`w-full px-3 py-2 border rounded-lg font-mono ${
+                      duplicateRefMatch ? 'border-amber-400 bg-amber-50' : 'border-slate-300'
+                    }`}
                   />
+                  {isGenericRef && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Generic label &ldquo;{rawPaymentRef}&rdquo; will be saved blank so future receipts aren&apos;t blocked.
+                    </p>
+                  )}
+                  {!isGenericRef && form.payment_mode === 'Cash' && !rawPaymentRef && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Optional for Cash — leave blank if there is no unique receipt number.
+                    </p>
+                  )}
+                  {duplicateRefMatch && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 space-y-1.5">
+                      <p className="font-semibold">
+                        Already used on Receipt {duplicateRefMatch.receipt_number} ({duplicateRefMatch.payer_display_name},{' '}
+                        {formatINR(duplicateRefMatch.amount)} on {formatDateIN(duplicateRefMatch.transaction_date)}).
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm((prev) => ({ ...prev, payment_reference: '' }));
+                            setErrorMsg('');
+                          }}
+                          className="px-2 py-0.5 rounded bg-white border border-amber-300 font-semibold hover:bg-amber-100"
+                        >
+                          Clear Reference
+                        </button>
+                        {suggestedSplitRef && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForm((prev) => ({ ...prev, payment_reference: suggestedSplitRef }));
+                              setErrorMsg('');
+                            }}
+                            className="px-2 py-0.5 rounded bg-amber-700 text-white font-semibold hover:bg-amber-800"
+                          >
+                            Use {suggestedSplitRef}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -640,7 +753,7 @@ export const IncomeAndDonationsView: React.FC<IncomeProps> = ({ bundle, role, us
                 <button
                   type="button"
                   onClick={() => {
-                    setErrorMsg('');
+                    resetForm();
                     setShowModal(false);
                   }}
                   className="px-4 py-2 min-h-[42px] border border-slate-300 rounded-lg font-semibold"
