@@ -58,6 +58,13 @@ import {
 } from '../lib/supabaseClient';
 import { financeService } from '../src/services/financeService';
 import { FinanceRole } from '../src/types/finance';
+import {
+  downloadWorksSupabaseCSV,
+  downloadWorksSupabaseExcel,
+  normalizeWorksList,
+  toSupabaseWorkExportRows
+} from '../src/utils/ourWorksExport';
+import { ourWorksService, WorkRecord } from '../src/services/ourWorksService';
 
 const CLOUDINARY_CLOUD_NAME = 'dbohmpxko';
 const CLOUDINARY_UPLOAD_PRESET = 'phdy_preset'; 
@@ -138,6 +145,10 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   const [status, setStatus] = useState<'idle' | 'uploading' | 'submitting' | 'success' | 'error'>('idle');
   const [spreadsheetMembers, setSpreadsheetMembers] = useState<any[]>([]);
   const [spreadsheetWorks, setSpreadsheetWorks] = useState<any[]>([]);
+  const [worksSyncSource, setWorksSyncSource] = useState<'supabase' | 'fallback'>('fallback');
+  const [worksSyncMessage, setWorksSyncMessage] = useState<string>('');
+  const [worksErrorMessage, setWorksErrorMessage] = useState<string>('');
+  const [isSyncingWorks, setIsSyncingWorks] = useState<boolean>(false);
   const [spreadsheetAccounting, setSpreadsheetAccounting] = useState<any[]>([]);
   const [spreadsheetJoinRequests, setSpreadsheetJoinRequests] = useState<any[]>([]);
   const [spreadsheetUsers, setSpreadsheetUsers] = useState<any[]>(() => loadInitialUsers(loggedInUser));
@@ -383,14 +394,18 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     if (!loggedInUser) return;
     setIsRefreshing(true);
     try {
-      const cached = sessionStorage.getItem('phdy_works_cache');
-      if (cached) {
-        setSpreadsheetWorks(JSON.parse(cached));
+      const result = await ourWorksService.getWorks();
+      setSpreadsheetWorks(result.works);
+      setWorksSyncSource(result.source);
+      if (result.error) {
+        setWorksErrorMessage(result.error);
       } else {
-        setSpreadsheetWorks(WORKS_DATA);
+        setWorksErrorMessage('');
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn("Failed to fetch works:", e);
+      setSpreadsheetWorks(WORKS_DATA);
+      setWorksSyncSource('fallback');
     } finally {
       setIsRefreshing(false);
     }
@@ -1106,46 +1121,73 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
   const handleWorksSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loggedInUser?.role !== 'admin') return alert("Admin access required.");
+    setWorksErrorMessage('');
+    setWorksSyncMessage('');
     setStatus('uploading');
     try {
       // Upload Photos
-      const photoUrls = [];
+      const photoUrls: string[] = [];
       for (const file of workPhotos) {
         const data = await uploadToCloudinary(file, 'image');
         photoUrls.push(data.secure_url);
       }
 
       // Upload Documents
-      const docUrls = [];
+      const docUrls: Array<{ name: string; url: string }> = [];
       for (const file of workDocs) {
         const data = await uploadToCloudinary(file, 'image');
         docUrls.push({ name: file.name, url: data.secure_url });
       }
 
       setStatus('submitting');
-      const newWork = {
-        id: Date.now(),
+      const result = await ourWorksService.createWork({
         title: worksFormData.title,
         date: worksFormData.date,
         description: worksFormData.description,
         youtubeLink: worksFormData.youtubeLink,
         photos: photoUrls,
         documents: docUrls
-      };
+      });
 
-      const existingWorks: any[] = JSON.parse(sessionStorage.getItem('phdy_works_cache') || '[]');
-      existingWorks.unshift(newWork);
-      sessionStorage.setItem('phdy_works_cache', JSON.stringify(existingWorks));
-      
+      if (!result.savedToSupabase) {
+        setWorksErrorMessage(result.error || 'Could not save work record to Supabase.');
+        setStatus('error');
+        return;
+      }
+
       setStatus('success');
+      setWorksSyncMessage('New work record saved to Supabase.');
       setWorksFormData({ title: '', date: '', description: '', youtubeLink: '' });
       setWorkPhotos([]);
       setWorkDocs([]);
-      fetchSpreadsheetWorks();
-      setTimeout(() => setStatus('idle'), 2000);
-    } catch (err) { 
+      if (workPhotosRef.current) workPhotosRef.current.value = '';
+      if (workDocsRef.current) workDocsRef.current.value = '';
+      await fetchSpreadsheetWorks();
+      setTimeout(() => setStatus('idle'), 2500);
+    } catch (err: any) { 
       console.error(err);
+      setWorksErrorMessage(err?.message || 'Failed to add record. Please try again.');
       setStatus('error'); 
+    }
+  };
+
+  const handleSyncWorksToSupabase = async () => {
+    if (loggedInUser?.role !== 'admin') return alert("Admin access required.");
+    setIsSyncingWorks(true);
+    setWorksErrorMessage('');
+    setWorksSyncMessage('');
+    try {
+      const result = await ourWorksService.syncWorksToSupabase(spreadsheetWorks);
+      if (result.error) {
+        setWorksErrorMessage(result.error);
+      } else {
+        setWorksSyncMessage(`Synced ${result.syncedCount} work records to Supabase.`);
+        await fetchSpreadsheetWorks();
+      }
+    } catch (err: any) {
+      setWorksErrorMessage(err?.message || 'Failed to sync works to Supabase.');
+    } finally {
+      setIsSyncingWorks(false);
     }
   };
 
@@ -1170,16 +1212,30 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
     }
   };
 
-  const handleDeleteWork = async (title: string) => {
-    if (!window.confirm(`Are you sure you want to delete the work record: "${title}"?`)) return;
+  const handleDeleteWork = async (work: WorkRecord | string) => {
+    const label = typeof work === 'string' ? work : work.title;
+    if (!window.confirm(`Are you sure you want to delete the work record: "${label}"?`)) return;
     setStatus('submitting');
+    setWorksErrorMessage('');
+    setWorksSyncMessage('');
     try {
-      const existingWorks: any[] = JSON.parse(sessionStorage.getItem('phdy_works_cache') || '[]');
-      const filtered = existingWorks.filter(w => w.title !== title);
-      sessionStorage.setItem('phdy_works_cache', JSON.stringify(filtered));
-      fetchSpreadsheetWorks(); 
+      const result = await ourWorksService.deleteWork(work);
+      if (!result.success) {
+        setWorksErrorMessage(result.error || 'Failed to delete work record from Supabase.');
+        setStatus('error');
+        return;
+      }
+      setWorksSyncMessage(
+        result.deletedFromSupabase
+          ? 'Work record deleted from Supabase.'
+          : 'Work record deleted.'
+      );
+      await fetchSpreadsheetWorks();
       setStatus('idle');
-    } catch (err) { setStatus('error'); }
+    } catch (err: any) {
+      setWorksErrorMessage(err?.message || 'Failed to delete work record.');
+      setStatus('error');
+    }
   };
 
   const handleDelete = async (member: any) => {
@@ -2872,27 +2928,64 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                     {status === 'uploading' ? 'Uploading Files...' : status === 'submitting' ? 'Saving Record...' : 'Publish Work Record'}
                   </button>
 
-                  {status === 'success' && <p className="text-emerald-700 text-xs font-semibold text-center">Work record published successfully.</p>}
-                  {status === 'error' && <p className="text-rose-600 text-xs font-semibold text-center">Failed to add record. Please try again.</p>}
+                  {status === 'success' && <p className="text-emerald-700 text-xs font-semibold text-center">{worksSyncMessage || 'Work record published to Supabase successfully.'}</p>}
+                  {status === 'error' && <p className="text-rose-600 text-xs font-semibold text-center">{worksErrorMessage || 'Failed to add record. Please try again.'}</p>}
                 </form>
               </div>
 
               {/* Right Records List */}
               <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">Recent Work Records</h2>
-                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{spreadsheetWorks.length} total records</p>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      {spreadsheetWorks.length} total records · {worksSyncSource === 'supabase' ? 'Synced with Supabase' : 'Local fallback'}
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={fetchSpreadsheetWorks}
-                    className="px-3.5 py-2 min-h-[38px] bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                    <span>Sync</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSyncWorksToSupabase}
+                      disabled={isSyncingWorks}
+                      className="px-3 py-2 min-h-[38px] bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Upload className={`w-3.5 h-3.5 ${isSyncingWorks ? 'animate-pulse' : ''}`} />
+                      <span>{isSyncingWorks ? 'Syncing...' : 'Sync to Supabase'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadWorksSupabaseCSV(toSupabaseWorkExportRows(normalizeWorksList(spreadsheetWorks)))}
+                      disabled={spreadsheetWorks.length === 0}
+                      className="px-3 py-2 min-h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export CSV (Supabase)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadWorksSupabaseExcel(toSupabaseWorkExportRows(normalizeWorksList(spreadsheetWorks)))}
+                      disabled={spreadsheetWorks.length === 0}
+                      className="px-3 py-2 min-h-[38px] bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Export Excel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={fetchSpreadsheetWorks}
+                      className="px-3.5 py-2 min-h-[38px] bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
                 </div>
+
+                {(worksSyncMessage || worksErrorMessage) && (
+                  <div className={`px-4 sm:px-6 py-2.5 text-xs font-medium border-b ${worksErrorMessage ? 'bg-rose-50 text-rose-700 border-rose-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}>
+                    {worksErrorMessage || worksSyncMessage}
+                  </div>
+                )}
 
                 {/* Mobile Cards (<md) */}
                 <div className="md:hidden divide-y divide-slate-100">
@@ -2930,7 +3023,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleDeleteWork(w.title)}
+                            onClick={() => handleDeleteWork(w)}
                             className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-semibold shrink-0"
                           >
                             Delete
@@ -3019,7 +3112,7 @@ const AdminPage: React.FC<AdminPageProps> = ({ loggedInUser, onLoginSuccess, onL
                             <td className="py-3.5 px-6 text-right">
                               <button
                                 type="button"
-                                onClick={() => handleDeleteWork(w.title)}
+                                onClick={() => handleDeleteWork(w)}
                                 className="text-rose-600 font-semibold hover:underline"
                               >
                                 Delete

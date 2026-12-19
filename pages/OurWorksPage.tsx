@@ -1,7 +1,16 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Download, FileSpreadsheet, LayoutGrid, Table2 } from 'lucide-react';
 import { WORKS_DATA } from '../constants';
 import { Work } from '../types';
+import { useAuth } from '../src/auth/AuthProvider';
+import {
+  downloadWorksSupabaseCSV,
+  downloadWorksSupabaseExcel,
+  normalizeWorksList,
+  toSupabaseWorkExportRows,
+} from '../src/utils/ourWorksExport';
+import { ourWorksService, readWorksCache } from '../src/services/ourWorksService';
 
 const isCloudinaryUrl = (url: string) => {
   return typeof url === 'string' && url.includes('cloudinary.com');
@@ -331,7 +340,7 @@ const parseVideoOrLiveLink = (rawLink: string, currentOrigin: string): ParsedVid
     return {
       type: 'external_live',
       watchUrl: link,
-      label: 'Live Broadcast / Stream'
+      label: 'Video Link'
     };
   }
 
@@ -339,23 +348,30 @@ const parseVideoOrLiveLink = (rawLink: string, currentOrigin: string): ParsedVid
 };
 
 const OurWorksPage: React.FC = () => {
+  const { isAdmin } = useAuth();
   const [selectedWork, setSelectedWork] = useState<Work | null>(null);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [origin, setOrigin] = useState('');
-  const [works, setWorks] = useState<Work[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('phdy_works_cache');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) {}
-    }
-    return WORKS_DATA;
-  });
+  const [works, setWorks] = useState<Work[]>(() => readWorksCache());
   const [loading, setLoading] = useState(true);
 
+  const supabaseExportRows = useMemo(
+    () => toSupabaseWorkExportRows(normalizeWorksList(works)),
+    [works]
+  );
+
+  const handleExportCSV = () => {
+    if (!isAdmin) return;
+    downloadWorksSupabaseCSV(supabaseExportRows);
+  };
+
+  const handleExportExcel = () => {
+    if (!isAdmin) return;
+    downloadWorksSupabaseExcel(supabaseExportRows);
+  };
+
   useEffect(() => {
+    let active = true;
     // Capturing the origin is crucial for YouTube player initialization in many iframe environments
     if (typeof window !== 'undefined') {
       setOrigin(window.location.origin);
@@ -363,25 +379,26 @@ const OurWorksPage: React.FC = () => {
 
     const fetchWorks = async () => {
       try {
-        const cached = sessionStorage.getItem('phdy_works_cache');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setWorks(parsed);
-            setLoading(false);
-            return;
-          }
+        const result = await ourWorksService.getWorks();
+        if (active) {
+          setWorks(result.works.length > 0 ? result.works : WORKS_DATA);
         }
-        setWorks(WORKS_DATA);
       } catch (err) {
-        console.warn("Failed to load works from cache:", err);
-        setWorks(WORKS_DATA);
+        console.warn("Failed to load works from Supabase:", err);
+        if (active) {
+          setWorks(readWorksCache());
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
     fetchWorks();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleDownload = async (url: string, filename: string) => {
@@ -450,10 +467,7 @@ const OurWorksPage: React.FC = () => {
             <div className="mb-10 sm:mb-12">
               <div className="flex items-center justify-between mb-4 sm:mb-6 border-b-2 border-orange-100 pb-2">
                 <h3 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
-                  <span>Video Footage & Live Links</span>
-                  <span className="bg-red-100 text-red-700 text-xs font-black px-2.5 py-0.5 rounded-full uppercase">
-                    Live
-                  </span>
+                  <span>Video Footage</span>
                 </h3>
               </div>
               <div className="grid grid-cols-1 gap-6 sm:gap-8">
@@ -477,7 +491,6 @@ const OurWorksPage: React.FC = () => {
                         </div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl gap-2.5 text-xs">
                           <div className="flex items-center gap-2 font-bold text-gray-700">
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span>
                             <span>{parsed.label}</span>
                           </div>
                           <a 
@@ -498,26 +511,18 @@ const OurWorksPage: React.FC = () => {
 
                   if (parsed.type === 'external_live') {
                     return (
-                      <div key={i} className="p-4 sm:p-6 bg-gradient-to-br from-red-600 to-orange-600 text-white rounded-2xl sm:rounded-3xl shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
-                        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 w-full md:w-auto">
-                          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center flex-shrink-0">
-                            <span className="w-4 h-4 rounded-full bg-white animate-ping"></span>
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="px-2 py-0.5 bg-white text-red-600 font-black text-[10px] rounded uppercase tracking-wider">LIVE</span>
-                              <h4 className="font-bold text-base sm:text-lg truncate">{parsed.label}</h4>
-                            </div>
-                            <p className="text-white/80 text-xs truncate">{parsed.watchUrl}</p>
-                          </div>
+                      <div key={i} className="p-4 sm:p-6 bg-white border border-orange-100 text-gray-900 rounded-2xl sm:rounded-3xl shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+                        <div className="min-w-0 flex-1">
+                          <h4 className="font-bold text-base sm:text-lg truncate">{parsed.label}</h4>
+                          <p className="text-gray-500 text-xs truncate mt-0.5">{parsed.watchUrl}</p>
                         </div>
                         <a
                           href={parsed.watchUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-[44px] w-full md:w-auto justify-center px-6 py-3 bg-white text-red-600 hover:bg-orange-50 font-black text-sm rounded-xl shadow-lg transition-all flex items-center gap-2 flex-shrink-0"
+                          className="min-h-[44px] w-full md:w-auto justify-center px-6 py-3 bg-orange-600 text-white hover:bg-orange-700 font-bold text-sm rounded-xl shadow-sm transition-all flex items-center gap-2 flex-shrink-0"
                         >
-                          <span>Watch Live Stream</span>
+                          <span>Watch Video</span>
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                           </svg>
@@ -573,7 +578,7 @@ const OurWorksPage: React.FC = () => {
   return (
     <div className="animate-fadeIn py-8 sm:py-16 px-4 min-h-screen">
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-8 sm:mb-16">
+        <div className="text-center mb-6 sm:mb-10">
           <h1 className="text-3xl md:text-5xl font-bold text-gray-900 mb-3 sm:mb-4 uppercase tracking-wider">Our Works</h1>
           <div className="w-20 sm:w-24 h-1.5 bg-orange-600 mx-auto rounded-full mb-4 sm:mb-6"></div>
           <p className="text-base sm:text-xl text-gray-600 max-w-2xl mx-auto">
@@ -581,10 +586,106 @@ const OurWorksPage: React.FC = () => {
           </p>
         </div>
 
+        {isAdmin && !loading && (
+          <div className="mb-8 bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-slate-900">
+                Admin Export Controls ({works.length} Works)
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Download Our Works in Supabase-ready table format or preview the columns before importing.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+                    viewMode === 'cards' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Cards</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+                    viewMode === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Table2 className="w-3.5 h-3.5" />
+                  <span>Supabase Table</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV (Supabase)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="min-h-[40px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Export Excel</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 space-y-4">
             <div className="animate-spin rounded-full h-12 w-12 border-4 border-orange-100 border-t-orange-600"></div>
             <p className="text-orange-600 font-bold animate-pulse text-xs tracking-widest uppercase">Loading Works...</p>
+          </div>
+        ) : isAdmin && viewMode === 'table' ? (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+            <table className="min-w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-mono">
+                <tr>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">legacy_work_id</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">project_code</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">title</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">description</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">work_date</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">photos</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">videos</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">documents</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">status</th>
+                  <th className="px-3 py-2.5 font-bold whitespace-nowrap">is_published</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {supabaseExportRows.map((row) => (
+                  <tr key={row.legacy_work_id} className="hover:bg-slate-50 align-top">
+                    <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{row.legacy_work_id}</td>
+                    <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{row.project_code}</td>
+                    <td className="px-3 py-2.5 font-semibold text-slate-900 min-w-[200px]">{row.title}</td>
+                    <td className="px-3 py-2.5 text-slate-600 min-w-[260px] max-w-sm">
+                      <p className="line-clamp-3">{row.description}</p>
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{row.work_date || '—'}</td>
+                    <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[180px] truncate" title={row.photos}>
+                      {row.photos}
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[140px] truncate" title={row.videos}>
+                      {row.videos}
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[180px] truncate" title={row.documents}>
+                      {row.documents}
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-emerald-700 whitespace-nowrap">{row.status}</td>
+                    <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{String(row.is_published)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
@@ -614,12 +715,6 @@ const OurWorksPage: React.FC = () => {
                    <span className="bg-orange-500 text-white text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-tighter shadow-md">
                      {work.date || 'Record'}
                    </span>
-                   {work.videos && work.videos.length > 0 && work.videos.some(v => v && v.trim() !== '') && (
-                     <span className="bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider flex items-center gap-1.5 shadow-md">
-                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
-                       Live Video
-                     </span>
-                   )}
                 </div>
               </div>
               

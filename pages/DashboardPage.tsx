@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../src/auth/AuthProvider';
-import { MultiTierDashboard } from '../components/MultiTierDashboard';
 import { LoggedInUser, Page } from '../App';
+import {
+  downloadWorksSupabaseCSV,
+  downloadWorksSupabaseExcel,
+  normalizeWorksList,
+  toSupabaseWorkExportRows,
+} from '../src/utils/ourWorksExport';
+import { ourWorksService, readWorksCache, WorkRecord } from '../src/services/ourWorksService';
 import { 
   Award, 
   Clock, 
@@ -12,8 +18,15 @@ import {
   FileText, 
   CheckCircle2,
   Sparkles,
-  Users,
-  UserCog
+  UserCog,
+  Briefcase,
+  Download,
+  FileSpreadsheet,
+  Table2,
+  LayoutGrid,
+  Image as ImageIcon,
+  Video,
+  Calendar
 } from 'lucide-react';
 
 interface DashboardPageProps {
@@ -22,7 +35,39 @@ interface DashboardPageProps {
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ loggedInUser, onNavigate }) => {
-  const { user, profile, membership, membershipRequest, isAdmin, isMember, loading } = useAuth();
+  const { user, profile, membership, membershipRequest, isAdmin } = useAuth();
+  const [worksViewMode, setWorksViewMode] = useState<'cards' | 'table'>('cards');
+
+  const [rawWorks, setRawWorks] = useState<WorkRecord[]>(() => readWorksCache());
+
+  useEffect(() => {
+    let active = true;
+    ourWorksService
+      .getWorks()
+      .then((res) => {
+        if (active && res.works.length > 0) {
+          setRawWorks(res.works);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const worksRows = useMemo(() => normalizeWorksList(rawWorks), [rawWorks]);
+
+  const supabaseExportRows = useMemo(() => toSupabaseWorkExportRows(worksRows), [worksRows]);
+
+  const handleExportWorksCSV = () => {
+    if (!isAdmin) return;
+    downloadWorksSupabaseCSV(supabaseExportRows);
+  };
+
+  const handleExportWorksExcel = () => {
+    if (!isAdmin) return;
+    downloadWorksSupabaseExcel(supabaseExportRows);
+  };
 
   const displayName = profile?.full_name || user?.user_metadata?.full_name || loggedInUser?.email?.split('@')[0] || 'Member';
   const avatarUrl =
@@ -218,12 +263,188 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ loggedInUser, onNa
           )}
         </div>
 
-        {/* Existing MultiTier Dashboard Analytics & RBAC Tools */}
-        <MultiTierDashboard 
-          loggedInUser={loggedInUser || (user ? { email: user.email || '', role: isAdmin ? 'admin' : isMember ? 'phdy_member' : 'user' } : null)} 
-          onNavigate={onNavigate} 
-          isStandalonePage={false} 
-        />
+        {/* OUR WORKS SECTION */}
+        <section className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 shadow-sm">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-orange-600 mb-1">
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>PHDY Initiatives</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                Our Works ({worksRows.length})
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                Community development activities, governance initiatives, and infrastructure works completed by PHDY.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isAdmin && (
+                <>
+                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setWorksViewMode('cards')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+                        worksViewMode === 'cards'
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Cards</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorksViewMode('table')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
+                        worksViewMode === 'table'
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                      <span>Supabase Table</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleExportWorksCSV}
+                    className="min-h-[40px] px-3.5 py-2 bg-slate-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV (Supabase)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportWorksExcel}
+                    className="min-h-[40px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Export Excel</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('ourworks')}
+                className="min-h-[40px] px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <span>Open Full Page</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {worksViewMode === 'table' && isAdmin ? (
+            <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-mono">
+                  <tr>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">legacy_work_id</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">project_code</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">title</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">description</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">work_date</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">photos</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">videos</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">documents</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">status</th>
+                    <th className="px-3 py-2.5 font-bold whitespace-nowrap">is_published</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {supabaseExportRows.map((row) => (
+                    <tr key={row.legacy_work_id} className="hover:bg-slate-50 align-top">
+                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{row.legacy_work_id}</td>
+                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">{row.project_code}</td>
+                      <td className="px-3 py-2.5 font-semibold text-slate-900 min-w-[200px]">{row.title}</td>
+                      <td className="px-3 py-2.5 text-slate-600 min-w-[260px] max-w-sm">
+                        <p className="line-clamp-3">{row.description}</p>
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                        {row.work_date || '—'}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[180px] truncate" title={row.photos}>
+                        {row.photos}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[140px] truncate" title={row.videos}>
+                        {row.videos}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 max-w-[180px] truncate" title={row.documents}>
+                        {row.documents}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-emerald-700 whitespace-nowrap">{row.status}</td>
+                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                        {String(row.is_published)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {worksRows.map((work) => (
+                <article
+                  key={work.id}
+                  onClick={() => onNavigate('ourworks')}
+                  className="cursor-pointer rounded-2xl border border-slate-200 bg-slate-50/40 hover:bg-white hover:border-orange-300 hover:shadow-md transition-all overflow-hidden flex flex-col"
+                >
+                  <div className="h-40 bg-orange-50 relative overflow-hidden">
+                    {work.photos[0] ? (
+                      <img
+                        src={work.photos[0]}
+                        alt={work.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-orange-300">
+                        <ImageIcon className="w-10 h-10" />
+                      </div>
+                    )}
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-mono font-bold">
+                        #{work.id}
+                      </span>
+                      {work.display_date && (
+                        <span className="px-2 py-0.5 rounded-md bg-orange-600 text-white text-[10px] font-bold flex items-center gap-1">
+                          <Calendar className="w-3 h-3" />
+                          {work.display_date}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col">
+                    <h3 className="text-sm font-bold text-slate-900 line-clamp-2">{work.title}</h3>
+                    <p className="text-xs text-slate-600 mt-1.5 line-clamp-3 flex-1">{work.description}</p>
+                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <ImageIcon className="w-3.5 h-3.5 text-slate-400" />
+                          {work.photos.length}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Video className="w-3.5 h-3.5 text-slate-400" />
+                          {work.videos.length}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <FileText className="w-3.5 h-3.5 text-slate-400" />
+                          {work.documents.length}
+                        </span>
+                      </div>
+                      <span className="font-semibold text-orange-600">View Details</span>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
